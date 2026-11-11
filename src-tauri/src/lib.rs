@@ -1,0 +1,101 @@
+mod commands;
+mod core;
+pub mod icon;
+mod model;
+mod panel;
+pub mod providers;
+pub mod settings;
+mod tray;
+
+use std::sync::Arc;
+
+use parking_lot::RwLock;
+use tauri::{Emitter, Manager};
+
+pub struct AppState {
+    pub monitor: core::monitor::Monitor,
+    pub settings: RwLock<settings::Settings>,
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            commands::list_devices,
+            commands::refresh_devices,
+            commands::get_settings,
+            commands::save_settings,
+            commands::get_providers,
+            commands::show_main_window,
+            commands::set_panel_width,
+            commands::set_popup_height,
+            commands::show_device_popup,
+            commands::hide_device_popup,
+            commands::schedule_hide_popup,
+            commands::cancel_hide_popup,
+            commands::show_panel_menu,
+            commands::panel_menu_action,
+            commands::hide_panel_menu,
+            commands::set_menu_height,
+            commands::toggle_taskbar_panel,
+        ])
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if id.starts_with("panel-") {
+                panel::handle_menu(app, id);
+            }
+        })
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let cfg = settings::Settings::load(&handle);
+
+            let registry = Arc::new(core::registry::Registry::new(providers::all()));
+            core::registry::install(registry);
+
+            let monitor = core::monitor::create(cfg.poll_interval_secs);
+
+            if cfg.start_minimized {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
+
+            app.manage(AppState {
+                monitor,
+                settings: RwLock::new(cfg.clone()),
+            });
+
+            tray::init(&handle)?;
+            panel::init(&handle)?;
+            panel::install_context_hook(&handle);
+            tray::sync(&handle);
+            panel::sync(&handle);
+
+            {
+                let state = handle.state::<AppState>();
+                let h = handle.clone();
+                state.monitor.set_hook(Arc::new(move |_devices| {
+                    tray::sync(&h);
+                    panel::sync(&h);
+                    let _ = h.emit("devices://refreshed", ());
+                }));
+                state.monitor.start(handle.clone());
+            }
+
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let handle = window.app_handle();
+                let close_to_tray = handle
+                    .try_state::<AppState>()
+                    .map(|s| s.settings.read().close_to_tray)
+                    .unwrap_or(true);
+                if close_to_tray {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
+            }
+        })
+        .run(tauri::generate_context!())
+        .expect("error while running tauri application");
+}

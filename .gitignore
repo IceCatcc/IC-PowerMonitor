@@ -1,0 +1,18 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+src-tauri/target/
+src-tauri/gen/schemas/
+
+# 调试符号
+*.pdb
+
+# 系统文件
+Thumbs.db
+.DS_Store
+
+# 临时截图
+shot.png
+*.bmp
