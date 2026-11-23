@@ -23,14 +23,11 @@ use crate::model::{BatteryInfo, DeviceKind, RawDevice, Transport};
 const VENDOR_IDS: [u16; 2] = [0x373B, 0x3554];
 
 const REPORT_ID: u8 = 0x08;
-/// 读电量命令（OpenMouse `Report8`）
-const CMD_BATTERY: u8 = 0x04;
-/// 回复里"设备可用"标志
-const STATUS_AVAILABLE_OFFSET: usize = 5;
-/// 回复里电量百分比
-const STATUS_LEVEL_OFFSET: usize = 7;
-/// 回复里电压（大端，单位 0.1mV）
-const STATUS_VOLTAGE_OFFSET: usize = 8;
+/// nordic52（0xFF02，17 字节）：读电量命令
+const CMD52_BATTERY: u8 = 0x04;
+/// nordic54（0xFF05，64 字节帧，关键字段在前 8 字节，可用 17 字节短发）
+const CMD54_READ: u8 = 0x72;
+const SUB54_BATTERY: u8 = 0x07;
 
 pub struct AtkProvider;
 
@@ -112,6 +109,7 @@ mod imp {
         product: String,
         in_len: u16,
         out_len: u16,
+        usage_page: u16,
     }
 
     pub fn enumerate() -> Vec<RawDevice> {
@@ -176,8 +174,17 @@ mod imp {
             return None;
         }
         let handle = open_hid(&dev.address)?;
-        let out_len = unsafe { output_report_len(handle) }.unwrap_or(17);
-        let result = unsafe { read_status(handle, out_len) };
+        let usage_page = unsafe { read_usage_page(handle) };
+        let result = unsafe {
+            match usage_page {
+                // 新芯片（Nordic 54L15 / BITMOUSE）
+                0xFF05 => read_nordic54(handle),
+                // 旧芯片（Nordic nRF52840）
+                0xFF02 => read_nordic52(handle),
+                // 未知：两条都试
+                _ => read_nordic52(handle).or_else(|| read_nordic54(handle)),
+            }
+        };
         unsafe {
             let _ = CloseHandle(handle);
         }
@@ -189,56 +196,99 @@ mod imp {
         Some(info)
     }
 
-    /// 取该接口的 output report 长度（含 report id）。
-    unsafe fn output_report_len(handle: HANDLE) -> Option<usize> {
+    unsafe fn read_usage_page(handle: HANDLE) -> u16 {
         unsafe {
             let mut pp = PHIDP_PREPARSED_DATA::default();
             if !HidD_GetPreparsedData(handle, &mut pp).as_bool() {
-                return None;
+                return 0;
             }
             let mut caps = HIDP_CAPS::default();
             let ok = HidP_GetCaps(pp, &mut caps)
                 == windows::Win32::Devices::HumanInterfaceDevice::HIDP_STATUS_SUCCESS;
             let _ = HidD_FreePreparsedData(pp);
-            (ok && caps.OutputReportByteLength > 0).then_some(caps.OutputReportByteLength as usize)
+            if ok {
+                caps.UsagePage
+            } else {
+                0
+            }
         }
     }
 
-    /// 发 STATUS 命令，解析电量与电压。
-    ///
-    /// - 17 字节通道（鼠标接收器）：`[5]` 可用位、`[7]` 电量、`[8..10]` 电压
-    /// - 65 字节通道（键盘）：命令无回显，只回固定状态包，`[4]` 为电量
-    unsafe fn read_status(handle: HANDLE, len: usize) -> Option<(u8, Option<u16>)> {
-        let is_keyboard = len >= 65;
-        let mut report = vec![0u8; len];
-        report[0] = REPORT_ID;
-        report[1] = CMD_BATTERY;
-        let sum = report[..len - 1].iter().fold(0u8, |a, b| a.wrapping_add(*b));
-        report[len - 1] = 0x55u8.wrapping_sub(sum);
+    /// nordic52（0xFF02）：`08 04 … 49`，应答校验和 sum%256==0x55，
+    /// 电量 `[6]`，电压 `[8..9]`（大端 mV）。
+    unsafe fn read_nordic52(handle: HANDLE) -> Option<(u8, Option<u16>)> {
+        let mut pkt = [0u8; 17];
+        pkt[0] = REPORT_ID;
+        pkt[1] = CMD52_BATTERY;
+        pkt[16] = (0x55u32.wrapping_sub(REPORT_ID as u32 + CMD52_BATTERY as u32) & 0xff) as u8;
 
-        if !unsafe { write_report(handle, &report) } {
+        if !unsafe { write_report(handle, &pkt) } {
             return None;
         }
+        std::thread::sleep(Duration::from_millis(60));
 
-        let resp = unsafe { read_report(handle, len, 600) }?;
+        let deadline = std::time::Instant::now() + Duration::from_millis(900);
+        while std::time::Instant::now() < deadline {
+            let Some(res) = (unsafe { read_report(handle, 17, 150) }) else {
+                continue;
+            };
+            if res.len() != 17 || res[0] != REPORT_ID || res[1] != CMD52_BATTERY {
+                continue;
+            }
+            let sum: u32 = res.iter().map(|b| *b as u32).sum();
+            if sum % 256 != 0x55 {
+                continue;
+            }
+            let level = res[6];
+            if level > 100 {
+                continue;
+            }
+            let mv = (((res[8] as u32) << 8) | res[9] as u32) as u16;
+            let voltage = (100..=4400).contains(&(mv as u32)).then_some(mv);
+            return Some((level, voltage));
+        }
+        None
+    }
 
-        if is_keyboard {
-            // 键盘只回固定状态包，电量字段尚未证实，宁可不报
-            return None;
-        }
+    /// nordic54（0xFF05）：64 字节帧，关键字段在前 8 字节，17 字节短发足够。
+    /// 应答 `[2]`=status（0=正常，1/2=睡眠/忙），`[5]`=子命令回显，`[6]`=电量。
+    unsafe fn read_nordic54(handle: HANDLE) -> Option<(u8, Option<u16>)> {
+        let mut pkt = [0u8; 17];
+        pkt[0] = REPORT_ID;
+        pkt[2] = CMD54_READ;
+        pkt[3] = 0x02;
+        pkt[5] = 0x01;
+        pkt[6] = SUB54_BATTERY;
+        pkt[7] = 0x01;
+        pkt[1] = (pkt[2..].iter().map(|b| *b as u32).sum::<u32>() & 0xff) as u8;
 
-        if resp.len() < STATUS_VOLTAGE_OFFSET + 2 {
+        if !unsafe { write_report(handle, &pkt) } {
             return None;
         }
-        // 只认官方应答格式：[0]=cmd 回显 [1]=0，电量在 [5]
-        if resp.len() < 7 || resp[0] != CMD_BATTERY {
-            return None;
+        std::thread::sleep(Duration::from_millis(60));
+
+        let deadline = std::time::Instant::now() + Duration::from_millis(900);
+        while std::time::Instant::now() < deadline {
+            let Some(res) = (unsafe { read_report(handle, 17, 150) }) else {
+                continue;
+            };
+            if res.len() < 8 || res[0] != REPORT_ID {
+                continue;
+            }
+            if res[1] == 0x73 || res[5] != SUB54_BATTERY {
+                continue;
+            }
+            // 非 0 表示设备睡着/忙，本轮不作为
+            if res[2] != 0 {
+                return None;
+            }
+            let level = res[6];
+            if level > 100 {
+                continue;
+            }
+            return Some((level, None));
         }
-        let level = resp[5];
-        if level > 100 {
-            return None;
-        }
-        Some((level, None))
+        None
     }
 
     // ---------- 设备枚举 ----------
@@ -336,6 +386,7 @@ mod imp {
             product: String::new(),
             in_len: 0,
             out_len: 0,
+            usage_page: 0,
         };
 
         unsafe {
@@ -366,6 +417,7 @@ mod imp {
                 {
                     ep.in_len = caps.InputReportByteLength;
                     ep.out_len = caps.OutputReportByteLength;
+                    ep.usage_page = caps.UsagePage;
                 }
                 let _ = HidD_FreePreparsedData(pp);
             }

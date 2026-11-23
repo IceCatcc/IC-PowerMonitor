@@ -89,8 +89,8 @@ fn main() {
         if ep.out_len != 17 {
             continue;
         }
-        println!("== 传输方式对比 ==");
-        transport_test(ep);
+        println!("== nordic54 (64B 帧, 17B 短发) ==");
+        nordic54(ep);
         println!();
     }
 }
@@ -245,6 +245,62 @@ fn open_hid(path: &str) -> Option<HANDLE> {
         }
     }
     None
+}
+
+/// nordic54：64 字节帧，但关键字段都在前 8 字节，可用 17 字节短帧下发。
+/// 应答 data[2]=status（0=OK，1=睡眠），data[6]=电量。
+fn nordic54(ep: &Endpoint) {
+    let Some(h) = open_hid(&ep.path) else {
+        println!("  打不开设备");
+        return;
+    };
+
+    for round in 1..=6 {
+        let mut w = vec![0u8; 17];
+        w[0] = 0x08;
+        w[2] = 0x72;
+        w[3] = 0x02;
+        w[5] = 0x01;
+        w[6] = 0x07; // sub: battery
+        w[7] = 0x01;
+        w[1] = (w[2..].iter().map(|b| *b as u32).sum::<u32>() & 0xff) as u8;
+
+        if !write_report(h, &w) {
+            println!("  #{} 写入失败", round);
+            continue;
+        }
+        std::thread::sleep(Duration::from_millis(60));
+
+        let deadline = std::time::Instant::now() + Duration::from_millis(900);
+        let mut got = false;
+        while std::time::Instant::now() < deadline {
+            if let Some(res) = read_report(h, 17, 150) {
+                let status = res.get(2).copied().unwrap_or(0xff);
+                let sub = res.get(5).copied().unwrap_or(0);
+                let level = res.get(6).copied().unwrap_or(0);
+                println!(
+                    "  #{} <- {} | status=0x{:02X} sub=0x{:02X} level={}",
+                    round,
+                    hex(&res[..res.len().min(14)]),
+                    status,
+                    sub,
+                    level
+                );
+                if status == 0 && sub == 0x07 && level <= 100 {
+                    println!("      ★ 电量 {}%", level);
+                } else if status == 1 || status == 2 {
+                    println!("      设备睡眠中（status={}），动一下鼠标再试", status);
+                }
+                got = true;
+                break;
+            }
+        }
+        if !got {
+            println!("  #{} 超时", round);
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    unsafe { let _ = CloseHandle(h); }
 }
 
 /// 对比 WriteFile 与 HidD_SetOutputReport 两种下发方式。
