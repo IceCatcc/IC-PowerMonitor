@@ -21,6 +21,15 @@ export const api = {
   showPanelMenu: () => invoke<void>("show_panel_menu"),
   panelMenuAction: (action: string) => invoke<void>("panel_menu_action", { action }),
   hidePanelMenu: () => invoke<void>("hide_panel_menu"),
+  hidEndpoints: () => invoke<HidEndpoint[]>("hid_endpoints"),
+  hidExchange: (args: {
+    path: string;
+    frames: string[];
+    readLen: number;
+    timeoutMs: number;
+    gapMs: number;
+    maxFrames: number;
+  }) => invoke<DebugExchange[]>("hid_exchange", args),
   setPollInterval: (secs: number) => invoke<void>("set_poll_interval", { secs }),
   setMenuHeight: (height: number) => invoke<void>("set_menu_height", { height }),
 };
@@ -42,3 +51,21 @@ export function onSettingsChanged(cb: (settings: Settings) => void) {
 }
 
 export const isTauri = (): boolean => "__TAURI_INTERNALS__" in window;
+
+export interface HidEndpoint {
+  path: string;
+  name: string;
+  vid: number;
+  pid: number;
+  usagePage: number;
+  usage: number;
+  inLen: number;
+  outLen: number;
+  featureLen: number;
+}
+
+export interface DebugExchange {
+  request: number[];
+  responses: number[][];
+  error: string | null;
+}

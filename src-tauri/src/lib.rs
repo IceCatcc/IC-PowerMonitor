@@ -1,4 +1,5 @@
 mod commands;
+mod debug;
 mod core;
 pub mod icon;
 mod model;
@@ -37,6 +38,8 @@ pub fn run() {
             commands::hide_panel_menu,
             commands::set_menu_height,
             commands::set_poll_interval,
+            debug::hid_endpoints,
+            debug::hid_exchange,
             commands::toggle_taskbar_panel,
         ])
         .on_menu_event(|app, event| {

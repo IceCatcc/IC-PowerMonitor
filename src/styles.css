@@ -1414,3 +1414,250 @@ body.tb-transparent::before {
   color: var(--charging);
   filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
 }
+
+/* ---------- 协议调试台 ---------- */
+
+.dbg {
+  display: grid;
+  grid-template-columns: minmax(320px, 0.9fr) minmax(360px, 1.1fr);
+  gap: 14px;
+  padding: 4px 6px 20px;
+  align-items: start;
+}
+
+.dbg-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--card);
+  border: 1px solid var(--border);
+}
+
+.dbg-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-2);
+}
+
+.dbg-field select,
+.dbg-field textarea,
+.dbg-params input,
+.dbg-offset input {
+  width: 100%;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--bg-soft);
+  color: var(--text);
+  font-size: 12px;
+}
+
+.dbg-field textarea {
+  font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+  line-height: 1.7;
+  resize: vertical;
+}
+
+.dbg-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--bg-soft);
+  font-size: 11px;
+  color: var(--text-2);
+  word-break: break-all;
+}
+
+.dbg-meta code {
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.dbg-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dbg-params {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.dbg-params label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dbg-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.dbg-warn {
+  margin: 0;
+  font-size: 11px;
+  color: var(--warn, #d9a441);
+  line-height: 1.5;
+}
+
+.dbg-result {
+  min-height: 260px;
+}
+
+.dbg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--text-2);
+  font-weight: 600;
+}
+
+.dbg-cmd {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  background: var(--bg-soft);
+  border: 1px solid var(--border-soft);
+}
+
+.dbg-cmd-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+.dbg-idx {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.dbg-cmd-head code {
+  color: var(--text);
+  word-break: break-all;
+}
+
+.dbg-error {
+  margin: 0;
+  font-size: 11.5px;
+  color: var(--low);
+}
+
+.dbg-frame {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s var(--ease), background 0.15s var(--ease);
+}
+
+.dbg-frame:hover {
+  border-color: var(--accent);
+}
+
+.dbg-frame.active {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.dbg-frame-tag {
+  font-size: 10.5px;
+  color: var(--text-3);
+}
+
+.dbg-frame code {
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 11.5px;
+  color: var(--text);
+  word-break: break-all;
+}
+
+.dbg-bytes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 5px;
+  border-top: 1px dashed var(--border-soft);
+}
+
+.dbg-offset {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--text-2);
+}
+
+.dbg-offset input {
+  width: 60px;
+  padding: 4px 6px;
+}
+
+.dbg-offset b {
+  color: var(--accent);
+}
+
+.dbg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  gap: 5px;
+}
+
+.dbg-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 2px;
+  border-radius: 6px;
+  background: var(--bg-soft);
+  border: 1px solid transparent;
+  cursor: pointer;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.dbg-cell em {
+  font-size: 9px;
+  font-style: normal;
+  color: var(--text-3);
+}
+
+.dbg-cell b {
+  font-size: 12px;
+  color: var(--text);
+}
+
+.dbg-cell i {
+  font-size: 9px;
+  font-style: normal;
+  color: var(--text-3);
+}
+
+.dbg-cell.sus b {
+  color: var(--accent);
+}
+
+.dbg-cell.cur {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}

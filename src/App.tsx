@@ -3,13 +3,14 @@ import { api, isTauri, onDevicesUpdated } from "./api";
 import { applyTheme } from "./themes";
 import { DeviceCard } from "./components/DeviceCard";
 import { SettingsView } from "./components/SettingsView";
-import { BatteryGlyph, GearIcon, GridIcon, InfoIcon, RefreshIcon, deviceIcon } from "./components/Icons";
+import { BatteryGlyph, GearIcon, GridIcon, InfoIcon, RefreshIcon, TerminalIcon, deviceIcon } from "./components/Icons";
+import DebugView from "./DebugView";
 import type { Device, ProviderInfo, Settings } from "./types";
 
-type View = "devices" | "settings" | "about";
+type View = "devices" | "settings" | "debug" | "about";
 
 const DEFAULT_SETTINGS: Settings = {
-  pollIntervalSecs: 30,
+  pollIntervalSecs: 10,
   theme: "midnight",
   panelEnabled: true,
   panelDevices: [],
@@ -148,6 +149,13 @@ export default function App() {
           </button>
           <button
             type="button"
+            className={view === "debug" ? "nav-item active" : "nav-item"}
+            onClick={() => setView("debug")}
+          >
+            <TerminalIcon size={17} /> 调试
+          </button>
+          <button
+            type="button"
             className={view === "about" ? "nav-item active" : "nav-item"}
             onClick={() => setView("about")}
           >
@@ -172,7 +180,15 @@ export default function App() {
       <main className="main">
         <header className="topbar">
           <div>
-            <h1>{view === "devices" ? "外设电量" : view === "settings" ? "设置" : "关于"}</h1>
+            <h1>
+              {view === "devices"
+                ? "外设电量"
+                : view === "settings"
+                  ? "设置"
+                  : view === "debug"
+                    ? "协议调试"
+                    : "关于"}
+            </h1>
             <p className="sub">
               {view === "devices"
                 ? `已发现 ${stats.total} 台设备 · ${stats.online} 台可读电量`
@@ -220,6 +236,8 @@ export default function App() {
           {view === "settings" && (
             <SettingsView settings={settings} devices={devices} onChange={update} />
           )}
+
+          {view === "debug" && <DebugView />}
 
           {view === "about" && (
             <div className="settings">

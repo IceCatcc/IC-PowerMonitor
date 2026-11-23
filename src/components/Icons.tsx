@@ -109,6 +109,13 @@ export const GridIcon = ({ size = 18, className }: P) => (
   </svg>
 );
 
+export const TerminalIcon = ({ size = 22, className }: P) => (
+  <svg {...base(size)} className={className}>
+    <rect x="2.5" y="4" width="19" height="16" rx="2.5" />
+    <path d="M7 10l2.5 2L7 14M12.5 14.5h4.5" />
+  </svg>
+);
+
 export const InfoIcon = ({ size = 18, className }: P) => (
   <svg {...base(size)} className={className}>
     <circle cx="12" cy="12" r="9" />

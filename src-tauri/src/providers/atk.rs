@@ -84,7 +84,7 @@ impl BatteryProvider for AtkProvider {
 }
 
 #[cfg(windows)]
-mod imp {
+pub(crate) mod imp {
     use super::*;
 
     use windows::core::PCWSTR;
@@ -502,7 +502,7 @@ mod imp {
         s.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
-    fn open_hid(path: &str) -> Option<HANDLE> {
+    pub(crate) fn open_hid(path: &str) -> Option<HANDLE> {
         let w = wide(path);
         unsafe {
             let h = CreateFileW(
@@ -521,7 +521,7 @@ mod imp {
         }
     }
 
-    unsafe fn write_report(handle: HANDLE, buf: &[u8]) -> bool {
+    pub(crate) unsafe fn write_report(handle: HANDLE, buf: &[u8]) -> bool {
         unsafe {
             let Ok(ev) = CreateEventW(None, true, false, PCWSTR::null()) else {
                 return false;
@@ -546,7 +546,7 @@ mod imp {
         }
     }
 
-    unsafe fn read_report(handle: HANDLE, len: usize, timeout_ms: u32) -> Option<Vec<u8>> {
+    pub(crate) unsafe fn read_report(handle: HANDLE, len: usize, timeout_ms: u32) -> Option<Vec<u8>> {
         unsafe {
             let mut buf = vec![0u8; len];
             let Ok(ev) = CreateEventW(None, true, false, PCWSTR::null()) else {
