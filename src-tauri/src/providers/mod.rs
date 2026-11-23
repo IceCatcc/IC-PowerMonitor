@@ -1,5 +1,6 @@
 //! 电量数据源注册。
 
+pub mod atk;
 pub mod hid;
 pub mod mock;
 
@@ -19,6 +20,7 @@ pub fn all() -> Vec<Arc<dyn BatteryProvider>> {
 
     #[cfg(windows)]
     {
+        v.push(Arc::new(atk::AtkProvider::new()));
         v.push(Arc::new(bluetooth::BluetoothProvider::new()));
     }
     v.push(Arc::new(hid::HidProvider::new()));

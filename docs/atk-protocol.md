@@ -1,0 +1,108 @@
+# ATK / VXE 电量协议调研记录
+
+> 状态：**未打通**。8K NANO 接收器（VID 373B）拒绝普通 Win32 HID 写入，仅在 WebHID / 官方软件下应答。
+
+## 测试设备
+
+| 设备 | VID:PID | 接口 | 结论 |
+|---|---|---|---|
+| Wireless mouse 8k NANO dongle-L | 373B:11FD | col05 (17B in/out)、col07 (49B, rid 0x09) | 不应答 |
+| ATK A98 Pro | 373B:1152 | mi_03 (33B)、mi_04 (65B) | 只回固定状态包 |
+
+`11FD` 接口全貌（`HidP_GetCaps` 读到的 in/out 字节长度，含 report id）：
+
+```
+col01  8 / 0
+col02  8 / 0
+col03  3 / 0
+col04  2 / 0
+col05 17 / 17   ← 唯一可写且与协议匹配
+col06  0 / 0  (feature 8B)
+col07 49 / 49   ← report id 是 0x09，不是 0x08
+```
+
+## 校验和
+
+```
+checksum = (0x55 - (0x08 + sum(payload[0..14]))) & 0xFF
+```
+
+`0x08` 是 report id。用网页驱动抓到的三帧验证：
+
+| 命令 | 末字节 | 验算 |
+|---|---|---|
+| 0x10 | 0x3D | 0x55 - (0x08+0x10) = 0x3D ✓ |
+| 0x04 | 0x49 | 0x55 - (0x08+0x04) = 0x49 ✓ |
+| 0x1D | 0x30 | 0x55 - (0x08+0x1D) = 0x30 ✓ |
+
+## 帧格式（17 字节通道）
+
+`report id 0x08` 打头，随后 15 字节 payload，末字节是校验和。
+
+```
+wire[0]    = 0x08             report id
+wire[1]    = 命令
+wire[2..15]= 参数
+wire[16]   = checksum
+```
+
+## 命令表（来自网页驱动抓包）
+
+网页驱动连上后按以下顺序发送：
+
+```
+TX[8] 10 00...            读 CID/MID
+TX[8] 12 00...            未知
+TX[8] 03 00...            状态
+TX[8] 01 00 00 00 08 xx xx xx xx    带 4 字节 challenge 的认证
+TX[8] 04 00...            读电量
+TX[8] 1d 00...            未知
+TX[8] 08 ...              写配置（DPI/回报率等）
+```
+
+## 已知的唯一一次成功应答
+
+15:30 前后（设备刚被唤醒时）曾收到：
+
+```
+发送 08 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 4A
+应答 08 03 00 00 00 01 00 35 84 DA 00 00 00 00 00 00 B6
+                    │        │  └──┬── 0x84DA = 34010
+                    │        └ 0x35 = 53
+                    └ 0x01         sum % 256 = 0x55 ✓ 校验通过
+```
+
+按 `nordic52` 偏移解读是 `level=[6]=0`、`voltage=[8..9]`，与 ATK Hub 显示的 80% 不符，故不可采信。
+
+## 尝试过且失败的方案
+
+| 方案 | 结果 |
+|---|---|
+| `cmd 0x04`（nordic52 标准读电量） | 超时 |
+| 回放网页驱动握手 `10→12→03→01+challenge→04` | 超时 |
+| `WriteFile` 与 `HidD_SetOutputReport` 两种下发 | 均超时 |
+| 写 col05、从 col07/col01/col02 交叉读 | 无数据 |
+| col07 用 report id `0x09` 发 Report8 / Bitmouse 布局 | 超时 |
+| 64 字节 Bitmouse 帧 | 本机无 64B output 接口 |
+| 键盘 `mi_04` 65B 通道 | 只回固定包 `00 0F 01 01 11`，写入多失败 |
+
+## 结论
+
+1. 命令行、校验和、帧布局**全部与网页驱动一致**，不存在协议理解错误。
+2. 同样的字节，网页驱动（Chrome WebHID）能读到电量，我们的 Win32 HID 写入无应答。
+3. 打开方式差异（WebHID 的 SET_REPORT 时序 / 独占访问 / pending read 队列）是唯一剩下的变量。
+4. ATK-Pulse 作者把 8K NANO 归为 `nano_ff05 / pending_capture`，同样未打通。
+
+## 参考
+
+- [ATK-Pulse](https://github.com/liaman-li/ATK-Pulse) — nordic52 / nordic54 / nearlink codec，GPL-3.0
+- [OpenMouse / universal-mouse-drivers](https://github.com/skullboypl/universal-mouse-drivers) — `Report8`、`Bitmouse` 协议，AGPL-3.0
+- [ATK_tray](https://github.com/Fan4Metal/ATK_tray) — 17 字节协议早期实现，MIT
+- [2.4G-battery-viewer](https://github.com/yszyszsz233/2.4G-battery-viewer) — 64 字节协议
+- 网页驱动：`https://v3-hub.atkgear.com/`（协议在懒加载 chunk 里，需运行时 hook 抓包）
+
+## 下一步可选
+
+1. **USBPcap + Wireshark** 抓 USB 层，绕开 HID 栈，看真实端点与应答（最彻底）
+2. 让 ATK Hub 常驻并由本应用读取它的 UI 数据（不现实）
+3. 接受现状：ATK 设备显示 `--`，代码保留接口，等固件或社区更新
