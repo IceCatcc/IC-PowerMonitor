@@ -265,7 +265,10 @@ export function SettingsView({ settings, devices, onChange }: Props) {
       <section className="panel">
         <div className="panel-head">
           <h2>采集与行为</h2>
-          <p>轮询间隔越短越实时，功耗与占用也越高。</p>
+          <p>
+            轮询间隔越短越实时，功耗与占用也越高。
+            <b>主窗口打开时会固定以 2 秒间隔查询</b>，隐藏到托盘后回到这里选定的间隔。
+          </p>
         </div>
 
         <div className="seg-row">

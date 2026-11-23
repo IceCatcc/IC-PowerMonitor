@@ -6,6 +6,20 @@
     <title>电量监控</title>
   </head>
   <body>
+    <script>
+      // 屏蔽 WebView2 默认右键菜单（输入框长按/右键保留，方便粘贴）
+      window.addEventListener(
+        "contextmenu",
+        function (e) {
+          var t = e.target;
+          if (t && t.closest && t.closest("input, textarea")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          return false;
+        },
+        true
+      );
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

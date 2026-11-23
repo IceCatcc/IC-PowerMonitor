@@ -1667,3 +1667,21 @@ body.tb-transparent::before {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
+
+/* 调试台下拉：跟随暗色主题渲染（否则 Windows 会给浅底浅字） */
+.dbg-field select {
+  color-scheme: dark;
+}
+
+.dbg-field select option,
+.dbg-field select optgroup {
+  background: var(--card);
+  color: var(--text);
+  color-scheme: dark;
+}
+
+/* 闪电徽标压住同级文字，避免被后面的数值盖住 */
+.tb-bolt,
+.card-bolt {
+  z-index: 3;
+}
