@@ -88,6 +88,16 @@ pub fn run() {
             Ok(())
         })
         .on_window_event(|window, event| {
+            // 主界面显示/隐藏时立刻切换轮询节奏，不用等下一轮超时
+            if window.label() == "main" {
+                if let tauri::WindowEvent::Focused(focused) = event {
+                    if *focused {
+                        if let Some(state) = window.app_handle().try_state::<AppState>() {
+                            state.monitor.trigger();
+                        }
+                    }
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 let handle = window.app_handle();
                 let close_to_tray = handle

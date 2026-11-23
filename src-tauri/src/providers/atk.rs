@@ -214,15 +214,25 @@ pub(crate) mod imp {
 
     fn classify_kind(product: &str) -> DeviceKind {
         let p = product.to_lowercase();
-        if p.contains("keyboard") || p.contains("a98") || p.contains("a87") {
-            DeviceKind::Keyboard
-        } else if p.contains("mouse") || p.contains("dongle") {
-            DeviceKind::Mouse
-        } else if p.contains("headset") || p.contains("headphone") {
-            DeviceKind::Headset
-        } else {
-            DeviceKind::Other
+        let has = |keys: &[&str]| keys.iter().any(|k| p.contains(k));
+
+        // 键盘先判，避免型号里的 "a9" 之类误命中
+        if has(&[
+            "keyboard", "a98", "a87", "a75", "yogo", "rs8", "rs7", "rs6", "v75", "edge",
+        ]) {
+            return DeviceKind::Keyboard;
         }
+        // 有线鼠标的产品名常常只有型号（如 "VXE R1SE+"），按系列名兜底
+        if has(&[
+            "mouse", "dongle", "receiver", "r1", "r2", "z1", "f1", "a9", "x1", "u2", "mad",
+            "dragonfly", "zero",
+        ]) {
+            return DeviceKind::Mouse;
+        }
+        if has(&["headset", "headphone", "earphone"]) {
+            return DeviceKind::Headset;
+        }
+        DeviceKind::Other
     }
 
     pub fn read_battery(dev: &RawDevice) -> Option<BatteryInfo> {

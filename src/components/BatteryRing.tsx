@@ -9,10 +9,11 @@ interface Props {
 const R = 42;
 const CIRC = 2 * Math.PI * R;
 
-export function BatteryRing({ level, charging = false, size = 104, stroke = 8, label = true }: Props) {
+export function BatteryRing({ level, size = 104, stroke = 8, label = true }: Props) {
   const known = level !== null && level !== undefined;
   const pct = known ? Math.max(0, Math.min(100, level)) : 0;
-  const tone = !known ? "unknown" : charging ? "charging" : pct >= 60 ? "good" : pct >= 30 ? "warn" : "low";
+  // 充電只影响徽标，不改变电量配色
+  const tone = !known ? "unknown" : pct >= 60 ? "good" : pct >= 30 ? "warn" : "low";
   const dash = (pct / 100) * CIRC;
   const dim = size < 64;
 
@@ -53,7 +54,7 @@ export function BatteryRing({ level, charging = false, size = 104, stroke = 8, l
           )}
         </div>
       )}
-      {charging && known && <div className="ring-bolt">⚡</div>}
+
     </div>
   );
 }

@@ -85,7 +85,7 @@ export default function TaskbarPanel() {
               {settings.panelShowIcon && (
                 <span className={`tb-ico tone-${tone}`}>
                   {deviceIcon(d.kind, 12)}
-                  {d.battery?.charging && <BoltIcon size={8} className="tb-bolt" />}
+                  {d.battery?.charging && <BoltIcon size={9} className="tb-bolt" />}
                 </span>
               )}
               {settings.panelShowName && <span className="tb-name">{shortName(d.name)}</span>}

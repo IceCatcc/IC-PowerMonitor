@@ -1401,18 +1401,24 @@ body.tb-transparent::before {
 
 .tb-bolt {
   position: absolute;
-  right: -4px;
-  bottom: -2px;
+  right: -5px;
+  top: -3px;
   color: var(--charging);
-  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.85));
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
+  paint-order: stroke;
+  stroke: var(--bg, #0b0f16);
+  stroke-width: 1.5px;
 }
 
 .card-bolt {
   position: absolute;
-  right: -3px;
-  bottom: -1px;
+  right: -4px;
+  top: -2px;
   color: var(--charging);
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
+  paint-order: stroke;
+  stroke: var(--card, #12161f);
+  stroke-width: 1.5px;
 }
 
 /* ---------- 协议调试台 ---------- */
