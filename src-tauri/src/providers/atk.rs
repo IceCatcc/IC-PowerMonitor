@@ -13,6 +13,7 @@
 //! ```
 //! 校验和 = `0x55 - sum(bytes[0..16])`。设备休眠时读不到回复，需用户动一下鼠标。
 
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::time::Duration;
 
@@ -118,10 +119,36 @@ mod imp {
         in_len: u16,
         out_len: u16,
         usage_page: u16,
+        usage: u16,
     }
 
     pub fn enumerate() -> Vec<RawDevice> {
         let endpoints = collect();
+
+        // 有线鼠标的产品名往往不含 "mouse"（如 "VXE R1SE+"），
+        // 用同 PID 下 Generic Desktop 的 top usage 判定更可靠。
+        let mut kind_by_pid: HashMap<u16, DeviceKind> = HashMap::new();
+        // 先定键盘：键盘固件通常同时导出 mouse/consumer collection，不能被抢判成鼠标
+        for ep in &endpoints {
+            if ep.usage_page == 0x01 && ep.usage == 0x06 {
+                kind_by_pid.insert(ep.pid, DeviceKind::Keyboard);
+            }
+        }
+        for ep in &endpoints {
+            if ep.usage_page != 0x01 {
+                continue;
+            }
+            match ep.usage {
+                0x02 => {
+                    kind_by_pid.entry(ep.pid).or_insert(DeviceKind::Mouse);
+                }
+                0x05 => {
+                    kind_by_pid.entry(ep.pid).or_insert(DeviceKind::Gamepad);
+                }
+                _ => {}
+            }
+        }
+
         let mut out: Vec<RawDevice> = Vec::new();
 
         for ep in endpoints.iter().filter(|e| is_protocol_endpoint(e)) {
@@ -158,13 +185,20 @@ mod imp {
             } else {
                 Transport::Usb
             };
-            dev.kind = classify_kind(&ep.product);
+            dev.kind = kind_by_pid
+                .get(&ep.pid)
+                .copied()
+                .unwrap_or_else(|| classify_kind(&ep.product));
             out.push(dev);
         }
 
-        // 有线连接时鼠标本体与接收器会同时枚举出来，接收器没意义，隐藏掉
-        if out.iter().any(|d| d.transport == Transport::Usb) {
-            out.retain(|d| d.transport != Transport::Wireless2g4);
+        // 有线连接时鼠标本体与接收器会同时枚举出来，隐藏掉多余的接收器。
+        // 注意只看"鼠标类"直连设备，否则键盘插线会把鼠标接收器一起删掉。
+        let has_wired_mouse = out
+            .iter()
+            .any(|d| d.kind == DeviceKind::Mouse && d.transport == Transport::Usb);
+        if has_wired_mouse {
+            out.retain(|d| !(d.transport == Transport::Wireless2g4 && d.kind == DeviceKind::Mouse));
         }
 
         out
@@ -420,6 +454,7 @@ mod imp {
             in_len: 0,
             out_len: 0,
             usage_page: 0,
+            usage: 0,
         };
 
         unsafe {
@@ -451,6 +486,7 @@ mod imp {
                     ep.in_len = caps.InputReportByteLength;
                     ep.out_len = caps.OutputReportByteLength;
                     ep.usage_page = caps.UsagePage;
+                    ep.usage = caps.Usage;
                 }
                 let _ = HidD_FreePreparsedData(pp);
             }

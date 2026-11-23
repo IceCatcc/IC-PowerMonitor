@@ -72,7 +72,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            poll_interval_secs: 30,
+            poll_interval_secs: 10,
             theme: "midnight".into(),
             panel_enabled: true,
             panel_devices: Vec::new(),

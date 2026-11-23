@@ -36,6 +36,7 @@ pub fn run() {
             commands::panel_menu_action,
             commands::hide_panel_menu,
             commands::set_menu_height,
+            commands::set_poll_interval,
             commands::toggle_taskbar_panel,
         ])
         .on_menu_event(|app, event| {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, onDevicesUpdated, onSettingsChanged } from "../api";
 import { applyTheme } from "../themes";
-import { deviceIcon } from "../components/Icons";
+import { deviceIcon, BoltIcon } from "../components/Icons";
 import { levelTone, type Device, type Settings } from "../types";
 
 /** 任务栏面板：紧凑横排，宽度自动贴合内容，交互上只负责唤起悬浮列表。 */
@@ -83,7 +83,10 @@ export default function TaskbarPanel() {
             <span className="tb-item" key={d.id}>
               {i > 0 && settings.panelSeparator && <i className="tb-sep" />}
               {settings.panelShowIcon && (
-                <span className={`tb-ico tone-${tone}`}>{deviceIcon(d.kind, 12)}</span>
+                <span className={`tb-ico tone-${tone}`}>
+                  {deviceIcon(d.kind, 12)}
+                  {d.battery?.charging && <BoltIcon size={8} className="tb-bolt" />}
+                </span>
               )}
               {settings.panelShowName && <span className="tb-name">{shortName(d.name)}</span>}
               <span className={`tb-lv tone-${tone}`}>

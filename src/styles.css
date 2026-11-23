@@ -1391,3 +1391,26 @@ body.tb-transparent::before {
   margin: 3px 6px;
   background: var(--border-soft);
 }
+
+/* ---------- 充电闪电徽标 ---------- */
+
+.tb-ico,
+.card-icon {
+  position: relative;
+}
+
+.tb-bolt {
+  position: absolute;
+  right: -4px;
+  bottom: -2px;
+  color: var(--charging);
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.85));
+}
+
+.card-bolt {
+  position: absolute;
+  right: -3px;
+  bottom: -1px;
+  color: var(--charging);
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.6));
+}

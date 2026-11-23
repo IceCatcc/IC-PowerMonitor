@@ -1,5 +1,5 @@
 import { BatteryRing } from "./BatteryRing";
-import { PinIcon, deviceIcon } from "./Icons";
+import { PinIcon, BoltIcon, deviceIcon } from "./Icons";
 import { transportLabel, type Device } from "../types";
 
 interface Props {
@@ -31,7 +31,10 @@ export function DeviceCard({ device, pinned, onTogglePin }: Props) {
   return (
     <article className={`card card-${tone}`} data-online={device.online}>
       <header className="card-head">
-        <div className="card-icon">{deviceIcon(device.kind, 20)}</div>
+        <div className="card-icon">
+          {deviceIcon(device.kind, 20)}
+          {charging && <BoltIcon size={10} className="card-bolt" />}
+        </div>
         <div className="card-title">
           <h3 title={device.name}>{device.name}</h3>
           <div className="card-tags">

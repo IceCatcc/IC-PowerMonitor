@@ -21,6 +21,7 @@ export const api = {
   showPanelMenu: () => invoke<void>("show_panel_menu"),
   panelMenuAction: (action: string) => invoke<void>("panel_menu_action", { action }),
   hidePanelMenu: () => invoke<void>("hide_panel_menu"),
+  setPollInterval: (secs: number) => invoke<void>("set_poll_interval", { secs }),
   setMenuHeight: (height: number) => invoke<void>("set_menu_height", { height }),
 };
 

@@ -14,6 +14,20 @@ const base = (size: number) => ({
   strokeLinejoin: "round" as const,
 });
 
+/** 充电闪电徽标：叠在设备图标角上，随图标一起着色 */
+export const BoltIcon = ({ size = 8, className }: P) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 24 24"
+    className={className}
+    fill="currentColor"
+    stroke="none"
+  >
+    <path d="M13.5 2 3.8 14.2h6.1L8.6 22l9.8-12.4h-6.2z" />
+  </svg>
+);
+
 export const MouseIcon = ({ size = 22, className }: P) => (
   <svg {...base(size)} className={className}>
     <rect x="6.5" y="2.5" width="11" height="19" rx="5.5" />

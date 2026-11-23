@@ -105,6 +105,13 @@ pub fn panel_menu_action(app: AppHandle, action: String) {
     crate::panel::handle_menu(&app, &action);
 }
 
+/// 主界面可见时用 2s 快轮询，隐藏时回到设置里的间隔。
+#[tauri::command]
+pub fn set_poll_interval(state: State<AppState>, secs: u64) {
+    state.monitor.set_interval(secs);
+    state.monitor.trigger();
+}
+
 #[tauri::command]
 pub fn set_menu_height(app: AppHandle, height: f32) {
     crate::panel::set_menu_height(&app, height);
