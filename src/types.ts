@@ -54,7 +54,7 @@ export interface ProviderInfo {
 
 export const transportLabel = (t: Transport): string =>
   ({
-    usb: "USB",
+    usb: "有线",
     bluetooth: "蓝牙",
     bluetoothLe: "BLE",
     wireless2g4: "2.4G",

@@ -89,8 +89,8 @@ fn main() {
         if ep.out_len != 17 {
             continue;
         }
-        println!("== nordic54 (64B 帧, 17B 短发) ==");
-        nordic54(ep);
+        println!("== 只读 3 秒（验证是否承载鼠标数据）==");
+        passive_listen(ep, 3000);
         println!();
     }
 }
@@ -245,6 +245,31 @@ fn open_hid(path: &str) -> Option<HANDLE> {
         }
     }
     None
+}
+
+/// 只读不发：若持续收到数据，说明该 collection 承载鼠标输入，不能读。
+fn passive_listen(ep: &Endpoint, ms: u64) {
+    let Some(h) = open_hid(&ep.path) else {
+        println!("  打不开");
+        return;
+    };
+    let n = ep.in_len.max(8) as usize;
+    let deadline = std::time::Instant::now() + Duration::from_millis(ms);
+    let mut count = 0;
+    let mut samples = Vec::new();
+    while std::time::Instant::now() < deadline {
+        if let Some(res) = read_report(h, n, 200) {
+            count += 1;
+            if samples.len() < 8 {
+                samples.push(hex(&res[..res.len().min(12)]));
+            }
+        }
+    }
+    println!("  {}ms 内收到 {} 帧", ms, count);
+    for s in samples {
+        println!("    {}", s);
+    }
+    unsafe { let _ = CloseHandle(h); }
 }
 
 /// nordic54：64 字节帧，但关键字段都在前 8 字节，可用 17 字节短帧下发。

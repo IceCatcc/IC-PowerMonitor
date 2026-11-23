@@ -28,6 +28,8 @@ const CMD52_BATTERY: u8 = 0x04;
 /// nordic54（0xFF05，64 字节帧，关键字段在前 8 字节，可用 17 字节短发）
 const CMD54_READ: u8 = 0x72;
 const SUB54_BATTERY: u8 = 0x07;
+/// 充电状态查询（应答 `[7]` 非 0 表示在充）
+const SUB54_CHARGING: u8 = 0x0F;
 
 pub struct AtkProvider;
 
@@ -59,6 +61,12 @@ impl BatteryProvider for AtkProvider {
         {
             Vec::new()
         }
+    }
+
+    /// ATK/VXE 设备一旦认领，就不再让通用 HID 协议重试，
+    /// 避免每次轮询多一次 open/read（设备睡眠时尤其明显）。
+    fn claims(&self, dev: &RawDevice) -> bool {
+        matches!(dev.vendor_id, Some(0x373B) | Some(0x3554))
     }
 
     fn read_battery(&self, dev: &RawDevice) -> Option<BatteryInfo> {
@@ -95,7 +103,7 @@ mod imp {
         CreateFileW, ReadFile, WriteFile, FILE_FLAGS_AND_ATTRIBUTES, FILE_SHARE_READ,
         FILE_SHARE_WRITE, OPEN_EXISTING,
     };
-    use windows::Win32::System::IO::{GetOverlappedResult, OVERLAPPED};
+    use windows::Win32::System::IO::{CancelIoEx, GetOverlappedResult, OVERLAPPED};
     use windows::Win32::System::Threading::{CreateEventW, WaitForSingleObject};
 
     const GENERIC_READ: u32 = 0x8000_0000;
@@ -140,9 +148,23 @@ mod imp {
             dev.product_id = Some(ep.pid);
             dev.vendor = Some(if ep.vid == 0x373B { "ATK" } else { "VXE" }.to_string());
             dev.model = Some(ep.product.clone());
-            dev.transport = Transport::Wireless2g4;
+            let lower = ep.product.to_lowercase();
+            let is_receiver = lower.contains("dongle")
+                || lower.contains("receiver")
+                || lower.contains("2.4g")
+                || lower.contains("nano");
+            dev.transport = if is_receiver {
+                Transport::Wireless2g4
+            } else {
+                Transport::Usb
+            };
             dev.kind = classify_kind(&ep.product);
             out.push(dev);
+        }
+
+        // 有线连接时鼠标本体与接收器会同时枚举出来，接收器没意义，隐藏掉
+        if out.iter().any(|d| d.transport == Transport::Usb) {
+            out.retain(|d| d.transport != Transport::Wireless2g4);
         }
 
         out
@@ -189,10 +211,10 @@ mod imp {
             let _ = CloseHandle(handle);
         }
 
-        let (level, voltage) = result?;
+        let (level, voltage, charging) = result?;
         let mut info = BatteryInfo::now(Some(level), "atk.hid");
         info.voltage_mv = voltage;
-        info.charging = None;
+        info.charging = charging;
         Some(info)
     }
 
@@ -216,7 +238,7 @@ mod imp {
 
     /// nordic52（0xFF02）：`08 04 … 49`，应答校验和 sum%256==0x55，
     /// 电量 `[6]`，电压 `[8..9]`（大端 mV）。
-    unsafe fn read_nordic52(handle: HANDLE) -> Option<(u8, Option<u16>)> {
+    unsafe fn read_nordic52(handle: HANDLE) -> Option<(u8, Option<u16>, Option<bool>)> {
         let mut pkt = [0u8; 17];
         pkt[0] = REPORT_ID;
         pkt[1] = CMD52_BATTERY;
@@ -245,20 +267,34 @@ mod imp {
             }
             let mv = (((res[8] as u32) << 8) | res[9] as u32) as u16;
             let voltage = (100..=4400).contains(&(mv as u32)).then_some(mv);
-            return Some((level, voltage));
+            // [7] 是链路标志：OpenMouse 视为有线/充电，ATK-Pulse 认为不可靠
+            let charging = Some(res[7] == 1);
+            return Some((level, voltage, charging));
         }
         None
     }
 
     /// nordic54（0xFF05）：64 字节帧，关键字段在前 8 字节，17 字节短发足够。
     /// 应答 `[2]`=status（0=正常，1/2=睡眠/忙），`[5]`=子命令回显，`[6]`=电量。
-    unsafe fn read_nordic54(handle: HANDLE) -> Option<(u8, Option<u16>)> {
+    unsafe fn read_nordic54(handle: HANDLE) -> Option<(u8, Option<u16>, Option<bool>)> {
+        // 电量：[6]=cmdLen，[7]=百分比（0 表示硬件睡眠）
+        let level = unsafe { query54(handle, SUB54_BATTERY) }?;
+        if level == 0 {
+            return None;
+        }
+        // 充电：[7] 非 0 表示在充
+        let charging = unsafe { query54(handle, SUB54_CHARGING) }.map(|v| v != 0);
+        Some((level, None, charging))
+    }
+
+    /// 发一条 BITMOUSE 子命令并取应答 `[7]`。
+    unsafe fn query54(handle: HANDLE, sub: u8) -> Option<u8> {
         let mut pkt = [0u8; 17];
         pkt[0] = REPORT_ID;
         pkt[2] = CMD54_READ;
         pkt[3] = 0x02;
         pkt[5] = 0x01;
-        pkt[6] = SUB54_BATTERY;
+        pkt[6] = sub;
         pkt[7] = 0x01;
         pkt[1] = (pkt[2..].iter().map(|b| *b as u32).sum::<u32>() & 0xff) as u8;
 
@@ -267,7 +303,7 @@ mod imp {
         }
         std::thread::sleep(Duration::from_millis(60));
 
-        let deadline = std::time::Instant::now() + Duration::from_millis(900);
+        let deadline = std::time::Instant::now() + Duration::from_millis(700);
         while std::time::Instant::now() < deadline {
             let Some(res) = (unsafe { read_report(handle, 17, 150) }) else {
                 continue;
@@ -275,18 +311,15 @@ mod imp {
             if res.len() < 8 || res[0] != REPORT_ID {
                 continue;
             }
-            if res[1] == 0x73 || res[5] != SUB54_BATTERY {
+            // 0x73 是异步推送，跳过
+            if res[1] == 0x73 || res[5] != sub {
                 continue;
             }
-            // 非 0 表示设备睡着/忙，本轮不作为
+            // 非 0 = 睡眠/忙
             if res[2] != 0 {
                 return None;
             }
-            let level = res[6];
-            if level > 100 {
-                continue;
-            }
-            return Some((level, None));
+            return Some(res[7]);
         }
         None
     }
@@ -466,6 +499,10 @@ mod imp {
             if !ok && GetLastError() == ERROR_IO_PENDING {
                 if WaitForSingleObject(ev, 500) == WAIT_OBJECT_0 {
                     done = GetOverlappedResult(handle, &ov, &mut written, false).is_ok();
+                } else {
+                    // 取消并等待完成，避免 CloseHandle 时仍有未决 IO
+                    let _ = CancelIoEx(handle, Some(&ov));
+                    let _ = GetOverlappedResult(handle, &ov, &mut written, true);
                 }
             }
             let _ = CloseHandle(ev);
@@ -487,6 +524,11 @@ mod imp {
             if !ok && GetLastError() == ERROR_IO_PENDING {
                 if WaitForSingleObject(ev, timeout_ms) == WAIT_OBJECT_0 {
                     ok = GetOverlappedResult(handle, &ov, &mut read, false).is_ok();
+                } else {
+                    // 关键：超时后取消未决读，否则 8K 接收器会被拖慢、鼠标卡顿
+                    let _ = CancelIoEx(handle, Some(&ov));
+                    let _ = GetOverlappedResult(handle, &ov, &mut read, true);
+                    ok = false;
                 }
             }
             let _ = CloseHandle(ev);
