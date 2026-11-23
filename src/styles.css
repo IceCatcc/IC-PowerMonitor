@@ -254,32 +254,6 @@ nav {
   gap: 10px;
 }
 
-.lowest {
-  display: grid;
-  gap: 2px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--card);
-  border: 1px solid var(--border-soft);
-}
-.lowest-label {
-  font-size: 10.5px;
-  color: var(--text-3);
-  letter-spacing: 0.5px;
-}
-.lowest-name {
-  font-size: 12.5px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.lowest-level {
-  font-size: 18px;
-  font-weight: 700;
-  color: var(--warn);
-  font-variant-numeric: tabular-nums;
-}
-
 .main {
   display: flex;
   flex-direction: column;

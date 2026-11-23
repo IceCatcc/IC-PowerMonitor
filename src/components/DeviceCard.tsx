@@ -14,14 +14,6 @@ const PROVIDER_LABEL: Record<string, string> = {
   none: "未知",
 };
 
-function timeAgo(ts?: number): string {
-  if (!ts) return "—";
-  const diff = Math.max(0, Date.now() - ts);
-  if (diff < 5000) return "刚刚";
-  if (diff < 60_000) return `${Math.floor(diff / 1000)} 秒前`;
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-  return `${Math.floor(diff / 3_600_000)} 小时前`;
-}
 
 export function DeviceCard({ device, pinned, onTogglePin }: Props) {
   const level = device.battery?.level ?? null;
@@ -63,10 +55,6 @@ export function DeviceCard({ device, pinned, onTogglePin }: Props) {
           <div>
             <dt>连接</dt>
             <dd>{transportLabel(device.transport)}</dd>
-          </div>
-          <div>
-            <dt>更新</dt>
-            <dd>{timeAgo(device.battery?.updatedAt)}</dd>
           </div>
         </dl>
       </div>

@@ -112,10 +112,7 @@ export default function App() {
 
   const stats = useMemo(() => {
     const online = devices.filter((d) => d.battery?.level != null);
-    const lowest = online.length
-      ? online.reduce((a, b) => ((a.battery!.level ?? 100) <= (b.battery!.level ?? 100) ? a : b))
-      : null;
-    return { online: online.length, total: devices.length, lowest };
+    return { online: online.length, total: devices.length };
   }, [devices]);
 
   return (
@@ -164,15 +161,6 @@ export default function App() {
         </nav>
 
         <div className="sidebar-foot">
-          {stats.lowest ? (
-            <div className="lowest">
-              <span className="lowest-label">最低电量</span>
-              <span className="lowest-name">{stats.lowest.name}</span>
-              <span className="lowest-level">{stats.lowest.battery?.level}%</span>
-            </div>
-          ) : (
-            <span className="muted small">暂无在线设备</span>
-          )}
           <span className="muted small">v0.1.0</span>
         </div>
       </aside>

@@ -75,7 +75,8 @@ export const kindLabel = (k: DeviceKind): string =>
 /** 电量色调，与卡片/面板统一 */
 export const levelTone = (level: number | null | undefined, _charging = false): string => {
   if (level === null || level === undefined) return "unknown";
-  if (level >= 60) return "good";
-  if (level >= 30) return "warn";
+  // 100~30 绿，30~10 黄，10 以下红
+  if (level >= 30) return "good";
+  if (level >= 10) return "warn";
   return "low";
 };

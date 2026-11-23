@@ -395,10 +395,14 @@ pub mod imp {
         handle: HANDLE,
         dev: &RawDevice,
     ) -> Option<(u8, Option<u16>, Option<bool>)> {
-        if let Some(r) = unsafe { query52(handle, dev) } {
-            return Some(r);
+        // 设备刚唤醒时第一包容易丢，先原地重试一次，再走握手流程
+        for _ in 0..2 {
+            if let Some(r) = unsafe { query52(handle, dev) } {
+                return Some(r);
+            }
+            std::thread::sleep(Duration::from_millis(90));
         }
-        // 直接发 0x04 没回包时，按网页驱动的顺序补一次握手再重试：
+        // 还不行就按网页驱动的顺序补一次握手再重试：
         // 0x10 → 0x12 → 0x03 → 0x04
         for cmd in [0x10u8, 0x12, 0x03] {
             let mut pkt = [0u8; 17];

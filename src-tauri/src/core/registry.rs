@@ -1,11 +1,17 @@
 //! Provider 注册表与仲裁逻辑。
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 use parking_lot::RwLock;
 
 use super::BatteryProvider;
 use crate::model::{BatteryInfo, Device, RawDevice};
+
+/// 上一次成功读到的电量。设备休眠/偶发超时时沿用，避免界面在百分比和 "--" 之间闪。
+/// 键是设备 id；设备不再被枚举到时会自动消失（读完就清理）。
+static LAST_GOOD: LazyLock<parking_lot::Mutex<HashMap<String, BatteryInfo>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
 
 pub struct Registry {
     providers: Vec<Arc<dyn BatteryProvider>>,
@@ -69,6 +75,16 @@ impl Registry {
                 }
             }
 
+            // 本轮没读到（设备休眠、瞬时超时）就沿用上一次的值，
+            // 否则界面每次刷新都会在数字和 "--" 之间跳。
+            let battery = match battery {
+                Some(b) => {
+                    LAST_GOOD.lock().insert(raw.id.clone(), b.clone());
+                    Some(b)
+                }
+                None => LAST_GOOD.lock().get(&raw.id).cloned(),
+            };
+
             out.push((
                 Device {
                     id: raw.id.clone(),
@@ -104,6 +120,11 @@ impl Registry {
         }
 
         let mut out: Vec<Device> = merged.into_iter().map(|(d, _)| d).collect();
+
+        {
+            let alive: Vec<String> = out.iter().map(|d| d.id.clone()).collect();
+            LAST_GOOD.lock().retain(|k, _| alive.iter().any(|a| a == k));
+        }
 
         // 在线且有电量的排前面，其次按名称。
         out.sort_by(|a, b| {

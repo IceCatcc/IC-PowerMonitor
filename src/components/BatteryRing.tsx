@@ -13,7 +13,7 @@ export function BatteryRing({ level, size = 104, stroke = 8, label = true }: Pro
   const known = level !== null && level !== undefined;
   const pct = known ? Math.max(0, Math.min(100, level)) : 0;
   // 充電只影响徽标，不改变电量配色
-  const tone = !known ? "unknown" : pct >= 60 ? "good" : pct >= 30 ? "warn" : "low";
+  const tone = !known ? "unknown" : pct >= 30 ? "good" : pct >= 10 ? "warn" : "low";
   const dash = (pct / 100) * CIRC;
   const dim = size < 64;
 
