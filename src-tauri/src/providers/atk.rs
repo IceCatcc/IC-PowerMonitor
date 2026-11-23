@@ -14,6 +14,7 @@
 //! 校验和 = `0x55 - sum(bytes[0..16])`。设备休眠时读不到回复，需用户动一下鼠标。
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::ffi::c_void;
 use std::time::Duration;
 
@@ -31,6 +32,21 @@ const CMD54_READ: u8 = 0x72;
 const SUB54_BATTERY: u8 = 0x07;
 /// 充电状态查询（应答 `[7]` 非 0 表示在充）
 const SUB54_CHARGING: u8 = 0x0F;
+/// 键盘厂商通道（QMK 风格的 33 字节 raw HID）
+const KBD_USAGE_PAGE: u16 = 0xFF60;
+/// 键盘读状态：应答 `[6]`=链路(1=2.4G/0=有线)，`[7]`=电量
+const KBD_CMD_STATUS: u8 = 0x26;
+/// 备用状态命令（部分固件只认这条）
+const KBD_CMD_STATUS_ALT: u8 = 0x27;
+
+/// 读过一次后记下真实链路，下次 enumerate 直接用（键为 vid:pid）。
+/// 设备休眠时读不到，缓存可避免界面在「有线/2.4G」之间来回跳。
+static LINK_HINT: LazyLock<parking_lot::Mutex<HashMap<u32, Transport>>> =
+    LazyLock::new(|| parking_lot::Mutex::new(HashMap::new()));
+
+fn hint_key(vid: u16, pid: u16) -> u32 {
+    ((vid as u32) << 16) | pid as u32
+}
 
 pub struct AtkProvider;
 
@@ -156,7 +172,8 @@ pub mod imp {
             if let Some(existing) = out.iter_mut().find(|d| {
                 d.vendor_id == Some(ep.vid) && d.product_id == Some(ep.pid)
             }) {
-                if ep.out_len == 17 {
+                // 只保留最适合读电量的那条通道：17B 鼠标 > 键盘 raw HID > 其它
+                if channel_rank(ep) < channel_rank_by_len(&existing.address, &endpoints) {
                     existing.address = ep.path.clone();
                 }
                 continue;
@@ -180,15 +197,22 @@ pub mod imp {
                 || lower.contains("receiver")
                 || lower.contains("2.4g")
                 || lower.contains("nano");
-            dev.transport = if is_receiver {
-                Transport::Wireless2g4
-            } else {
-                Transport::Usb
-            };
             dev.kind = kind_by_pid
                 .get(&ep.pid)
                 .copied()
                 .unwrap_or_else(|| classify_kind(&ep.product));
+
+            // 连接方式：接收器名 → 2.4G；键盘（自带 raw HID 通道）默认也是无线，
+            // 除非读到过它是插线的。鼠标本体有直连设备时才在下面判为有线。
+            dev.transport = if is_receiver {
+                Transport::Wireless2g4
+            } else if let Some(t) = LINK_HINT.lock().get(&hint_key(ep.vid, ep.pid)) {
+                *t
+            } else if dev.kind == DeviceKind::Keyboard {
+                Transport::Wireless2g4
+            } else {
+                Transport::Usb
+            };
             out.push(dev);
         }
 
@@ -202,6 +226,26 @@ pub mod imp {
         }
 
         out
+    }
+
+    /// 数值越小越优先：17 字节 → 键盘 raw HID → 64/65 字节。
+    fn channel_rank(ep: &Endpoint) -> u8 {
+        if ep.out_len == 17 {
+            0
+        } else if ep.usage_page == KBD_USAGE_PAGE {
+            1
+        } else if ep.out_len >= 64 {
+            2
+        } else {
+            9
+        }
+    }
+
+    fn channel_rank_by_len(address: &str, all: &[Endpoint]) -> u8 {
+        all.iter()
+            .find(|e| e.path == address)
+            .map(channel_rank)
+            .unwrap_or(9)
     }
 
     fn is_protocol_endpoint(ep: &Endpoint) -> bool {
@@ -246,9 +290,11 @@ pub mod imp {
                 // 新芯片（Nordic 54L15 / BITMOUSE）
                 0xFF05 => read_nordic54(handle),
                 // 旧芯片（Nordic nRF52840）
-                0xFF02 => read_nordic52(handle),
+                0xFF02 => read_nordic52(handle, dev),
+                // 键盘 raw HID 通道
+                KBD_USAGE_PAGE => read_keyboard(handle, dev),
                 // 未知：两条都试
-                _ => read_nordic52(handle).or_else(|| read_nordic54(handle)),
+                _ => read_nordic52(handle, dev).or_else(|| read_nordic54(handle)),
             }
         };
         unsafe {
@@ -260,6 +306,59 @@ pub mod imp {
         info.voltage_mv = voltage;
         info.charging = charging;
         Some(info)
+    }
+
+    /// 记下真实链路，供下一轮 enumerate 使用。
+    fn note_link(dev: &RawDevice, t: Transport) {
+        if let (Some(vid), Some(pid)) = (dev.vendor_id, dev.product_id) {
+            LINK_HINT.lock().insert(hint_key(vid, pid), t);
+        }
+    }
+
+    /// 键盘（0xFF60，33 字节 raw HID）：`00 02 96 26 …`，
+    /// 应答 `00 02 96 26 00 00 <链路> <电量>`。
+    unsafe fn read_keyboard(
+        handle: HANDLE,
+        dev: &RawDevice,
+    ) -> Option<(u8, Option<u16>, Option<bool>)> {
+        for cmd in [KBD_CMD_STATUS, KBD_CMD_STATUS_ALT] {
+            let mut report = vec![0u8; 33];
+            report[1] = 0x02;
+            report[2] = 0x96;
+            report[3] = cmd;
+
+            // 清掉上一次残留（只取一帧，避免把按键报文读光）
+            let _ = unsafe { read_report(handle, 33, 20) };
+            if !unsafe { write_report(handle, &report) } {
+                continue;
+            }
+            std::thread::sleep(Duration::from_millis(40));
+
+            let deadline = std::time::Instant::now() + Duration::from_millis(600);
+            while std::time::Instant::now() < deadline {
+                let Some(res) = (unsafe { read_report(handle, 33, 180) }) else {
+                    continue;
+                };
+                if res.len() < 8 || res[1] != 0x02 || res[2] != 0x96 || res[3] != cmd {
+                    continue;
+                }
+                let level = res[7];
+                if level > 100 {
+                    continue;
+                }
+                // [6]：1 = 2.4G 链路，0 = 插线
+                note_link(
+                    dev,
+                    if res[6] == 1 {
+                        Transport::Wireless2g4
+                    } else {
+                        Transport::Usb
+                    },
+                );
+                return Some((level, None, None));
+            }
+        }
+        None
     }
 
     unsafe fn read_usage_page(handle: HANDLE) -> u16 {
@@ -282,7 +381,29 @@ pub mod imp {
 
     /// nordic52（0xFF02）：`08 04 … 49`，应答校验和 sum%256==0x55，
     /// 电量 `[6]`，电压 `[8..9]`（大端 mV）。
-    unsafe fn read_nordic52(handle: HANDLE) -> Option<(u8, Option<u16>, Option<bool>)> {
+    unsafe fn read_nordic52(
+        handle: HANDLE,
+        dev: &RawDevice,
+    ) -> Option<(u8, Option<u16>, Option<bool>)> {
+        if let Some(r) = unsafe { query52(handle, dev) } {
+            return Some(r);
+        }
+        // 直接发 0x04 没回包时，按网页驱动的顺序补一次握手再重试：
+        // 0x10 → 0x12 → 0x03 → 0x04
+        for cmd in [0x10u8, 0x12, 0x03] {
+            let mut pkt = [0u8; 17];
+            pkt[0] = REPORT_ID;
+            pkt[1] = cmd;
+            pkt[16] = (0x55u32.wrapping_sub(REPORT_ID as u32 + cmd as u32) & 0xff) as u8;
+            let _ = unsafe { write_report(handle, &pkt) };
+            std::thread::sleep(Duration::from_millis(50));
+            let _ = unsafe { read_report(handle, 17, 60) };
+        }
+        unsafe { query52(handle, dev) }
+    }
+
+    /// 发一次 `08 04`，等应答并解析。
+    unsafe fn query52(handle: HANDLE, dev: &RawDevice) -> Option<(u8, Option<u16>, Option<bool>)> {
         let mut pkt = [0u8; 17];
         pkt[0] = REPORT_ID;
         pkt[1] = CMD52_BATTERY;
@@ -311,9 +432,16 @@ pub mod imp {
             }
             let mv = (((res[8] as u32) << 8) | res[9] as u32) as u16;
             let voltage = (100..=4400).contains(&(mv as u32)).then_some(mv);
-            // [7] 是链路标志：OpenMouse 视为有线/充电，ATK-Pulse 认为不可靠
-            let charging = Some(res[7] == 1);
-            return Some((level, voltage, charging));
+            // [7] 是链路标志：非 0 = 插线，0 = 2.4G。顺带当作充电态。
+            note_link(
+                dev,
+                if res[7] != 0 {
+                    Transport::Usb
+                } else {
+                    Transport::Wireless2g4
+                },
+            );
+            return Some((level, voltage, Some(res[7] != 0)));
         }
         None
     }
