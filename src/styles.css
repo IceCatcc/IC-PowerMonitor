@@ -1184,11 +1184,16 @@ body.tb-transparent::before {
   opacity: 0.95;
 }
 
-/* 12px 下纯描边会糊成"0"，加一点填充让形状可辨 */
-.tb-ico svg {
+/* 12px 下纯描边会糊成"0"，加一点填充让形状可辨（闪电徽标除外） */
+.tb-ico > svg:not(.tb-bolt) {
   fill: currentColor;
   fill-opacity: 0.2;
   stroke-width: 1.7;
+}
+
+.tb-bolt {
+  fill: currentColor;
+  fill-opacity: 1;
 }
 
 .tb-name {

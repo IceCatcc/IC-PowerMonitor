@@ -20,7 +20,7 @@ const ALIGNS: { id: PanelAlign; name: string }[] = [
   { id: "left", name: "靠左（开始按钮右侧）" },
 ];
 
-const INTERVALS = [10, 15, 30, 60, 120];
+const INTERVALS = [5, 10, 15, 30, 60, 120];
 
 export function SettingsView({ settings, devices, onChange }: Props) {
   const picked = settings.panelDevices;
@@ -267,7 +267,7 @@ export function SettingsView({ settings, devices, onChange }: Props) {
           <h2>采集与行为</h2>
           <p>
             轮询间隔越短越实时，功耗与占用也越高。
-            <b>主窗口打开时会固定以 2 秒间隔查询</b>，隐藏到托盘后回到这里选定的间隔。
+            <b>该间隔全局生效</b>，主界面与任务栏面板都按此节奏刷新。
           </p>
         </div>
 

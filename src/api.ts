@@ -30,7 +30,6 @@ export const api = {
     gapMs: number;
     maxFrames: number;
   }) => invoke<DebugExchange[]>("hid_exchange", args),
-  setPollInterval: (secs: number) => invoke<void>("set_poll_interval", { secs }),
   setMenuHeight: (height: number) => invoke<void>("set_menu_height", { height }),
 };
 

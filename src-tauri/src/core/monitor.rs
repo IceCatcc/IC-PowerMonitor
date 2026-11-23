@@ -77,19 +77,8 @@ impl Monitor {
                         }
                     }
 
-                    // 主界面可见时用 2s 快轮询，隐藏到托盘后回到设置值。
-                    use tauri::Manager;
-                    let main_visible = app
-                        .get_webview_window("main")
-                        .and_then(|w| w.is_visible().ok())
-                        .unwrap_or(false);
-                    let base = if main_visible {
-                        2
-                    } else {
-                        interval.load(Ordering::Relaxed)
-                    };
-
                     // 等待下一轮：要么被 trigger 唤醒，要么到期。
+                    let base = interval.load(Ordering::Relaxed);
                     let wait = Duration::from_secs(base).saturating_sub(started.elapsed());
                     match rx.recv_timeout(wait.max(Duration::from_millis(200))) {
                         Ok(_) => {

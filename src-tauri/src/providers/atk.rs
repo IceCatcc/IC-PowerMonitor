@@ -34,10 +34,10 @@ const SUB54_BATTERY: u8 = 0x07;
 const SUB54_CHARGING: u8 = 0x0F;
 /// 键盘厂商通道（QMK 风格的 33 字节 raw HID）
 const KBD_USAGE_PAGE: u16 = 0xFF60;
-/// 键盘读状态：应答 `[6]`=链路(1=2.4G/0=有线)，`[7]`=电量
+/// 键盘读电量：应答 `[4]` 就是百分比（84% → 0x54）
+const KBD_CMD_BATTERY: u8 = 0x24;
+/// 键盘读链路状态：应答 `[6]`=1 表示 2.4G、0 表示插线
 const KBD_CMD_STATUS: u8 = 0x26;
-/// 备用状态命令（部分固件只认这条）
-const KBD_CMD_STATUS_ALT: u8 = 0x27;
 
 /// 读过一次后记下真实链路，下次 enumerate 直接用（键为 vid:pid）。
 /// 设备休眠时读不到，缓存可避免界面在「有线/2.4G」之间来回跳。
@@ -315,48 +315,58 @@ pub mod imp {
         }
     }
 
-    /// 键盘（0xFF60，33 字节 raw HID）：`00 02 96 26 …`，
-    /// 应答 `00 02 96 26 00 00 <链路> <电量>`。
+    /// 键盘（0xFF60，33 字节 raw HID）：
+    /// - `0x24` → `[4]` 电量百分比，`[5]` 充电位（1=充电中）
+    /// - `0x26` → `[6]` 链路（1=2.4G / 0=插线）
     unsafe fn read_keyboard(
         handle: HANDLE,
         dev: &RawDevice,
     ) -> Option<(u8, Option<u16>, Option<bool>)> {
-        for cmd in [KBD_CMD_STATUS, KBD_CMD_STATUS_ALT] {
-            let mut report = vec![0u8; 33];
-            report[1] = 0x02;
-            report[2] = 0x96;
-            report[3] = cmd;
+        let reply = unsafe { query_keyboard(handle, KBD_CMD_BATTERY) }?;
+        let level = reply[4];
+        if level > 100 {
+            return None;
+        }
+        // 实测：插上充电线后 [5] 由 0 变 1，同时电量开始回升
+        let charging = reply.get(5).map(|b| *b != 0);
+        if let Some(status) = unsafe { query_keyboard(handle, KBD_CMD_STATUS) } {
+            // [6]：1 = 2.4G 链路，0 = 插线
+            note_link(
+                dev,
+                if status[6] == 1 {
+                    Transport::Wireless2g4
+                } else {
+                    Transport::Usb
+                },
+            );
+        }
 
-            // 清掉上一次残留（只取一帧，避免把按键报文读光）
-            let _ = unsafe { read_report(handle, 33, 20) };
-            if !unsafe { write_report(handle, &report) } {
+        Some((level, None, charging))
+    }
+
+    /// 发一条键盘命令，返回应答报文（前 4 字节为命令回显）。
+    unsafe fn query_keyboard(handle: HANDLE, cmd: u8) -> Option<Vec<u8>> {
+        let mut report = vec![0u8; 33];
+        report[1] = 0x02;
+        report[2] = 0x96;
+        report[3] = cmd;
+
+        // 清掉上一次残留（只取一帧，避免把按键报文读光）
+        let _ = unsafe { read_report(handle, 33, 20) };
+        if !unsafe { write_report(handle, &report) } {
+            return None;
+        }
+        std::thread::sleep(Duration::from_millis(40));
+
+        let deadline = std::time::Instant::now() + Duration::from_millis(600);
+        while std::time::Instant::now() < deadline {
+            let Some(res) = (unsafe { read_report(handle, 33, 180) }) else {
+                continue;
+            };
+            if res.len() < 5 || res[1] != 0x02 || res[2] != 0x96 || res[3] != cmd {
                 continue;
             }
-            std::thread::sleep(Duration::from_millis(40));
-
-            let deadline = std::time::Instant::now() + Duration::from_millis(600);
-            while std::time::Instant::now() < deadline {
-                let Some(res) = (unsafe { read_report(handle, 33, 180) }) else {
-                    continue;
-                };
-                if res.len() < 8 || res[1] != 0x02 || res[2] != 0x96 || res[3] != cmd {
-                    continue;
-                }
-                let level = res[7];
-                if level > 100 {
-                    continue;
-                }
-                // [6]：1 = 2.4G 链路，0 = 插线
-                note_link(
-                    dev,
-                    if res[6] == 1 {
-                        Transport::Wireless2g4
-                    } else {
-                        Transport::Usb
-                    },
-                );
-                return Some((level, None, None));
-            }
+            return Some(res);
         }
         None
     }
