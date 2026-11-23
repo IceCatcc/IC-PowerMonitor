@@ -1146,6 +1146,10 @@ body.tb-transparent::before {
   cursor: default;
 }
 
+.tb-panel.tb-cols .tb-sep {
+  display: none;
+}
+
 .tb-panel.tb-cols {
   display: grid;
   grid-auto-flow: column;
@@ -1403,22 +1407,18 @@ body.tb-transparent::before {
   position: absolute;
   right: -5px;
   top: -3px;
-  color: var(--charging);
-  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.9));
-  paint-order: stroke;
-  stroke: var(--bg, #0b0f16);
-  stroke-width: 1.5px;
+  color: var(--charging, #38bdf8);
+  stroke: none;
+  filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.95));
 }
 
 .card-bolt {
   position: absolute;
   right: -4px;
   top: -2px;
-  color: var(--charging);
-  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.7));
-  paint-order: stroke;
-  stroke: var(--card, #12161f);
-  stroke-width: 1.5px;
+  color: var(--charging, #38bdf8);
+  stroke: none;
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.75));
 }
 
 /* ---------- 协议调试台 ---------- */

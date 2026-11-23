@@ -1,6 +1,6 @@
 mod commands;
 mod debug;
-mod core;
+pub mod core;
 pub mod icon;
 mod model;
 mod panel;

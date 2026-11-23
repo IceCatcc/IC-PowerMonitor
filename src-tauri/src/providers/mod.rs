@@ -2,6 +2,7 @@
 
 pub mod atk;
 pub mod hid;
+pub mod inzone;
 pub mod mock;
 
 #[cfg(windows)]
@@ -20,6 +21,7 @@ pub fn all() -> Vec<Arc<dyn BatteryProvider>> {
 
     #[cfg(windows)]
     {
+        v.push(Arc::new(inzone::InzoneProvider::new()));
         v.push(Arc::new(atk::AtkProvider::new()));
         v.push(Arc::new(bluetooth::BluetoothProvider::new()));
     }
