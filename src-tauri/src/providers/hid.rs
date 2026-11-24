@@ -8,6 +8,18 @@
 use crate::core::BatteryProvider;
 use crate::model::{BatteryInfo, RawDevice};
 
+/// 单个 HID 接口的能力描述。
+///
+/// 脚本适配器靠 `usage_page` 区分厂商私有通道，靠 `output_report_len`
+/// 在同类接口里选出报文长度合适的那个。
+#[derive(Debug, Clone, Copy)]
+pub struct EndpointCaps {
+    pub usage_page: u16,
+    pub usage: u16,
+    pub input_report_len: u16,
+    pub output_report_len: u16,
+}
+
 pub struct HidProvider;
 
 impl HidProvider {
@@ -71,6 +83,21 @@ pub fn enumerate_raw() -> Vec<RawDevice> {
     }
 }
 
+/// 逐接口枚举全部 HID 端点（不做 VID/PID 聚合）。
+///
+/// 供脚本适配器使用：同一物理外设常有多个接口（鼠标 17B / 键盘 raw HID 65B），
+/// 脚本需要看到每一个接口才能自己挑通道，不能提前合并。
+pub fn enumerate_endpoints() -> Vec<(RawDevice, EndpointCaps)> {
+    #[cfg(windows)]
+    {
+        imp::enumerate_endpoints()
+    }
+    #[cfg(not(windows))]
+    {
+        Vec::new()
+    }
+}
+
 /// 诊断用：逐接口输出 HID 能力，便于定位"读不到电量"的原因。
 pub fn debug_dump() -> Vec<String> {
     #[cfg(windows)]
@@ -107,15 +134,18 @@ mod imp {
     use crate::core::{classify, transport_from_path};
     use crate::model::{BatteryInfo, RawDevice, Transport};
 
+    use super::EndpointCaps;
+
     const USAGE_PAGE_GENERIC_DEVICE: u16 = 0x06;
     const USAGE_BATTERY_STRENGTH: u16 = 0x20;
 
-    /// 一个 HID 接口及其电量特征位置。
-    struct HidEndpoint {
-        path: String,
-        /// (report_id, link_collection, logical_max)
-        battery: Option<(u8, u16, u32)>,
-    }
+/// 一个 HID 接口及其电量特征位置。
+struct HidEndpoint {
+    path: String,
+    caps: EndpointCaps,
+    /// (report_id, link_collection, logical_max)
+    battery: Option<(u8, u16, u32)>,
+}
 
     pub fn enumerate_all() -> Vec<(RawDevice, bool)> {
         let endpoints = unsafe { collect_endpoints() };
@@ -159,6 +189,45 @@ mod imp {
 
             seen.insert(key, out.len());
             out.push((dev, ep.battery.is_some()));
+        }
+        out
+    }
+
+    /// 逐接口枚举（不聚合），每个 HID 端点一条。
+    pub fn enumerate_endpoints() -> Vec<(RawDevice, EndpointCaps)> {
+        let endpoints = unsafe { collect_endpoints() };
+        let mut out = Vec::with_capacity(endpoints.len());
+
+        for ep in endpoints {
+            let Some((vid, pid, product, _serial)) = (unsafe { read_identity(&ep.path) }) else {
+                continue;
+            };
+            // 每个接口独立成一条，id 必须含 path 才唯一
+            let mut dev = RawDevice::new(
+                format!("hid:{:08x}", fnv1a(&ep.path)),
+                product.clone(),
+                ep.path.clone(),
+            );
+            dev.vendor_id = Some(vid);
+            dev.product_id = Some(pid);
+            dev.vendor = vendor_name(vid).map(|s| s.to_string());
+            dev.model = Some(product.clone());
+            dev.transport = transport_from_path(&ep.path);
+            if dev.transport == Transport::Unknown && ep.path.to_uppercase().contains("HID") {
+                dev.transport = Transport::Usb;
+            }
+            // 名字里带 dongle / receiver / nano 的基本都是 2.4G 接收器，
+            // 光看接口路径会误判成 USB 直连
+            let lower = product.to_lowercase();
+            if ["dongle", "receiver", "nano", "2.4g"]
+                .iter()
+                .any(|k| lower.contains(k))
+            {
+                dev.transport = Transport::Wireless2g4;
+            }
+            dev.usage_page = Some(ep.caps.usage_page);
+            dev.kind = classify(&product, Some(ep.caps.usage_page), Some(ep.caps.usage));
+            out.push((dev, ep.caps));
         }
         out
     }
@@ -345,12 +414,14 @@ mod imp {
 
     unsafe fn inspect(path: &str) -> Option<HidEndpoint> {
         let handle = unsafe { open_hid(path) }?;
-        let battery = unsafe { battery_caps(handle) };
+        let parsed = unsafe { inspect_caps(handle) };
         unsafe {
             let _ = CloseHandle(handle);
         }
+        let (caps, battery) = parsed?;
         Some(HidEndpoint {
             path: path.to_string(),
+            caps,
             battery,
         })
     }
@@ -381,8 +452,8 @@ mod imp {
         None
     }
 
-    /// 解析该接口是否有 Battery Strength，返回 (report_id, link_collection, logical_max)。
-    unsafe fn battery_caps(handle: HANDLE) -> Option<(u8, u16, u32)> {
+    /// 一次打开读出接口能力，以及 Battery Strength 的位置（若有）。
+    unsafe fn inspect_caps(handle: HANDLE) -> Option<(EndpointCaps, Option<(u8, u16, u32)>)> {
         let mut pp = PHIDP_PREPARSED_DATA::default();
         if !unsafe { HidD_GetPreparsedData(handle, &mut pp) }.as_bool() {
             return None;
@@ -396,6 +467,13 @@ mod imp {
             }
             return None;
         }
+
+        let info = EndpointCaps {
+            usage_page: caps.UsagePage,
+            usage: caps.Usage,
+            input_report_len: caps.InputReportByteLength,
+            output_report_len: caps.OutputReportByteLength,
+        };
 
         let mut found = None;
         let num = caps.NumberFeatureValueCaps;
@@ -431,7 +509,7 @@ mod imp {
         unsafe {
             let _ = HidD_FreePreparsedData(pp);
         }
-        found
+        Some((info, found))
     }
 
     unsafe fn read_feature_level(

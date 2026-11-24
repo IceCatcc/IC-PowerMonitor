@@ -111,10 +111,10 @@ mod imp {
         HidD_FreePreparsedData, HidD_GetAttributes, HidD_GetPreparsedData, HidD_GetProductString,
         HidP_GetCaps, GUID_DEVINTERFACE_HID, HIDD_ATTRIBUTES, HIDP_CAPS, PHIDP_PREPARSED_DATA,
     };
-    use windows::Win32::Foundation::CloseHandle;
+
     use windows::Win32::Devices::HumanInterfaceDevice::HIDP_STATUS_SUCCESS;
 
-    use crate::providers::atk::imp as hidio;
+    use crate::providers::hidio;
 
     pub fn list() -> Vec<HidEndpoint> {
         let mut out = Vec::new();
@@ -135,7 +135,7 @@ mod imp {
         max_frames: u64,
     ) -> Vec<DebugExchange> {
         let mut results = Vec::new();
-        let Some(handle) = hidio::open_hid(path) else {
+        let Some(handle) = hidio::open(path) else {
             return frames
                 .iter()
                 .map(|f| DebugExchange {
@@ -157,7 +157,7 @@ mod imp {
             };
 
             let mut responses = Vec::new();
-            let written = unsafe { hidio::write_report(handle, &bytes) };
+            let written = hidio::write(handle, &bytes);
             if !written {
                 results.push(DebugExchange {
                     request: bytes,
@@ -170,7 +170,7 @@ mod imp {
             std::thread::sleep(std::time::Duration::from_millis(gap_ms.max(10)));
             let len = read_len.max(8) as usize;
             for _ in 0..max_frames.max(1) {
-                match unsafe { hidio::read_report(handle, len, timeout_ms as u32) } {
+                match hidio::read(handle, len, timeout_ms as u32) {
                     Some(r) => responses.push(r),
                     None => break,
                 }
@@ -183,9 +183,7 @@ mod imp {
             });
         }
 
-        unsafe {
-            let _ = CloseHandle(handle);
-        }
+        hidio::close(handle);
         results
     }
 
@@ -266,7 +264,7 @@ mod imp {
     }
 
     fn inspect(path: &str) -> Option<HidEndpoint> {
-        let handle = hidio::open_hid(path)?;
+        let handle = hidio::open(path)?;
         let mut ep = HidEndpoint {
             path: path.to_string(),
             name: String::new(),
@@ -307,7 +305,7 @@ mod imp {
                 }
                 let _ = HidD_FreePreparsedData(pp);
             }
-            let _ = CloseHandle(handle);
+            hidio::close(handle);
         }
 
         Some(ep)

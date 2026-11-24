@@ -6,6 +6,9 @@ dist/
 src-tauri/target/
 src-tauri/gen/schemas/
 
+# 可分发工具（本地构建，不进版本库；发布时走 release 附件）
+tools/*.exe
+
 # 调试符号
 *.pdb
 

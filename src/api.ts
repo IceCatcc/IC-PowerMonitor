@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Device, ProviderInfo, Settings } from "./types";
+import type { Device, DeviceCapsInfo, ProviderInfo, Settings } from "./types";
 
 export const api = {
   listDevices: () => invoke<Device[]>("list_devices"),
@@ -21,6 +21,9 @@ export const api = {
   showPanelMenu: () => invoke<void>("show_panel_menu"),
   panelMenuAction: (action: string) => invoke<void>("panel_menu_action", { action }),
   hidePanelMenu: () => invoke<void>("hide_panel_menu"),
+  deviceCapabilities: (id: string) => invoke<DeviceCapsInfo>("device_capabilities", { id }),
+  setDeviceCapability: (id: string, capId: string, value: number) =>
+    invoke<boolean>("set_device_capability", { id, capId, value }),
   hidEndpoints: () => invoke<HidEndpoint[]>("hid_endpoints"),
   hidExchange: (args: {
     path: string;

@@ -23,14 +23,71 @@ pub fn get_settings(state: State<AppState>) -> Settings {
 
 #[tauri::command]
 pub fn save_settings(app: AppHandle, state: State<AppState>, settings: Settings) -> Settings {
+    let autostart_changed = state.settings.read().autostart != settings.autostart;
     state.monitor.set_interval(settings.poll_interval_secs);
     *state.settings.write() = settings.clone();
     settings.save(&app);
+    if autostart_changed {
+        crate::autostart::apply(settings.autostart);
+    }
     tray::sync(&app);
     crate::panel::sync(&app);
     // 面板/浮层/菜单都是独立 webview，需要显式广播才能跟着换主题
     let _ = tauri::Emitter::emit(&app, "settings://changed", &settings);
     settings
+}
+
+/// 设备能力 + 当前值，供右键设置面板渲染。
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceCapsInfo {
+    pub caps: Vec<crate::model::DeviceCapability>,
+    pub values: std::collections::HashMap<String, f64>,
+}
+
+#[tauri::command]
+pub fn device_capabilities(id: String, state: State<AppState>) -> DeviceCapsInfo {
+    let values = state
+        .settings
+        .read()
+        .capability_values
+        .get(&id)
+        .cloned()
+        .unwrap_or_default();
+
+    let caps = crate::core::registry::get()
+        .and_then(|r| r.device_provider(&id))
+        .map(|(p, dev)| p.capabilities(&dev))
+        .unwrap_or_default();
+
+    DeviceCapsInfo { caps, values }
+}
+
+/// 保存能力值并尝试下发。返回值 = 适配器是否真正下发了（当前普遍为 false）。
+#[tauri::command]
+pub fn set_device_capability(
+    app: AppHandle,
+    state: State<AppState>,
+    id: String,
+    cap_id: String,
+    value: f64,
+) -> bool {
+    let applied = crate::core::registry::get()
+        .and_then(|r| r.device_provider(&id))
+        .map(|(p, dev)| p.apply_capability(&dev, &cap_id, value))
+        .unwrap_or(false);
+
+    {
+        let mut s = state.settings.write();
+        s.capability_values
+            .entry(id)
+            .or_default()
+            .insert(cap_id, value);
+        let snapshot = s.clone();
+        drop(s);
+        snapshot.save(&app);
+    }
+    applied
 }
 
 #[derive(Serialize)]

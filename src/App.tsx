@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, isTauri, onDevicesUpdated } from "./api";
 import { applyTheme } from "./themes";
 import { DeviceCard } from "./components/DeviceCard";
+import { DeviceConfigMenu } from "./components/DeviceConfigMenu";
 import { SettingsView } from "./components/SettingsView";
 import { BatteryGlyph, GearIcon, GridIcon, InfoIcon, RefreshIcon, TerminalIcon, deviceIcon } from "./components/Icons";
 import DebugView from "./DebugView";
@@ -26,6 +27,7 @@ const DEFAULT_SETTINGS: Settings = {
   trayShowPercent: true,
   tooltipAllDevices: true,
   closeToTray: true,
+  autostart: false,
   startMinimized: false,
 };
 
@@ -36,6 +38,11 @@ export default function App() {
   const [view, setView] = useState<View>("devices");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [configFor, setConfigFor] = useState<{
+    device: Device;
+    x: number;
+    y: number;
+  } | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -214,6 +221,7 @@ export default function App() {
                       device={d}
                       pinned={settings.panelDevices.includes(d.id)}
                       onTogglePin={togglePin}
+                      onConfigure={(device, x, y) => setConfigFor({ device, x, y })}
                     />
                   ))}
                 </div>
@@ -223,6 +231,15 @@ export default function App() {
 
           {view === "settings" && (
             <SettingsView settings={settings} devices={devices} onChange={update} />
+          )}
+
+          {configFor && (
+            <DeviceConfigMenu
+              device={configFor.device}
+              x={configFor.x}
+              y={configFor.y}
+              onClose={() => setConfigFor(null)}
+            />
           )}
 
           {view === "debug" && <DebugView />}

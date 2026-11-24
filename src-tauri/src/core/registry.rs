@@ -15,12 +15,23 @@ static LAST_GOOD: LazyLock<parking_lot::Mutex<HashMap<String, BatteryInfo>>> =
 
 pub struct Registry {
     providers: Vec<Arc<dyn BatteryProvider>>,
+    /// 设备 id -> (provider 下标, 原始设备)。能力查询/下发时按 id 找回 provider。
+    raw_map: RwLock<HashMap<String, (usize, RawDevice)>>,
 }
 
 impl Registry {
     pub fn new(mut providers: Vec<Arc<dyn BatteryProvider>>) -> Self {
         providers.sort_by_key(|p| p.priority());
-        Self { providers }
+        Self {
+            providers,
+            raw_map: RwLock::new(HashMap::new()),
+        }
+    }
+
+    /// 按 id 找回当初枚举/接管它的 provider 与原始设备。
+    pub fn device_provider(&self, id: &str) -> Option<(Arc<dyn BatteryProvider>, RawDevice)> {
+        let (idx, raw) = self.raw_map.read().get(id).cloned()?;
+        Some((self.providers[idx].clone(), raw))
     }
 
     pub fn providers(&self) -> &[Arc<dyn BatteryProvider>] {
@@ -32,45 +43,50 @@ impl Registry {
     /// 去重规则：同一 `id` 只保留最高优先级 provider 的枚举结果。
     pub fn scan(&self) -> Vec<Device> {
         let mut raws: Vec<RawDevice> = Vec::new();
+        let mut owners: Vec<usize> = Vec::new();
         let mut seen: Vec<String> = Vec::new();
 
-        for p in &self.providers {
+        for (pi, p) in self.providers.iter().enumerate() {
             for dev in p.enumerate() {
                 if seen.iter().any(|s| s == &dev.id) {
                     continue;
                 }
                 seen.push(dev.id.clone());
+                owners.push(pi);
                 raws.push(dev);
             }
         }
 
         let mut out = Vec::with_capacity(raws.len());
-        for raw in raws {
+        for (raw_idx, raw) in raws.iter().enumerate() {
             // 找出应该接管该设备的 provider：品牌适配器优先，否则按优先级逐个试读。
             let mut battery: Option<BatteryInfo> = None;
             let mut owner = String::from("none");
             let mut owner_priority = u16::MAX;
 
-            let ordered: Vec<&Arc<dyn BatteryProvider>> = {
-                let mut v: Vec<&Arc<dyn BatteryProvider>> = self.providers.iter().collect();
-                v.sort_by_key(|p| p.priority());
-                v
-            };
+            let mut ordered: Vec<(usize, &Arc<dyn BatteryProvider>)> = self
+                .providers
+                .iter()
+                .enumerate()
+                .collect();
+            ordered.sort_by_key(|(_, p)| p.priority());
 
-            for p in ordered {
-                if p.claims(&raw) {
+            for (oi, p) in ordered {
+                if p.claims(raw) {
                     owner = p.id().to_string();
                     owner_priority = p.priority();
-                    if let Some(b) = p.read_battery(&raw) {
+                    if let Some(b) = p.read_battery(raw) {
                         battery = Some(b);
                     }
                     // 认领后不再让通用协议插手，避免误读。
+                    owners[raw_idx] = oi;
                     break;
                 }
-                if let Some(b) = p.read_battery(&raw) {
+                if let Some(b) = p.read_battery(raw) {
                     owner = p.id().to_string();
                     owner_priority = p.priority();
                     battery = Some(b);
+                    owners[raw_idx] = oi;
                     break;
                 }
             }
@@ -124,6 +140,11 @@ impl Registry {
         {
             let alive: Vec<String> = out.iter().map(|d| d.id.clone()).collect();
             LAST_GOOD.lock().retain(|k, _| alive.iter().any(|a| a == k));
+            let mut map = self.raw_map.write();
+            map.retain(|k, _| alive.iter().any(|a| a == k));
+            for (i, raw) in raws.iter().enumerate() {
+                map.insert(raw.id.clone(), (owners[i], raw.clone()));
+            }
         }
 
         // 在线且有电量的排前面，其次按名称。

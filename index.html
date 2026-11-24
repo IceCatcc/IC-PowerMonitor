@@ -12,9 +12,10 @@
         "contextmenu",
         function (e) {
           var t = e.target;
+          // 卡片区域交给 React 弹自定义设置面板
+          if (t && t.closest && t.closest(".card")) return;
           if (t && t.closest && t.closest("input, textarea")) return;
           e.preventDefault();
-          e.stopPropagation();
           return false;
         },
         true

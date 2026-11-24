@@ -1,4 +1,8 @@
+#![allow(dead_code)]
 //! ATK / VXE 私有协议探测工具。
+//!
+//! 逆向过程留档：协议已迁移到 `adapters/atk_vxe.rhai`，
+//! 这里的各类试探函数保留作为再逆向其他设备的参考实现。
 //!
 //! 协议来源（公开逆向结果）：
 //! - https://github.com/Fan4Metal/ATK_tray (MIT)

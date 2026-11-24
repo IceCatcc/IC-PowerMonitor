@@ -21,6 +21,78 @@ impl Default for DeviceKind {
     }
 }
 
+impl DeviceKind {
+    /// 稳定的英文小写标识，脚本适配器据此区分设备类型。
+    pub fn label(&self) -> &'static str {
+        match self {
+            DeviceKind::Mouse => "mouse",
+            DeviceKind::Keyboard => "keyboard",
+            DeviceKind::Headset => "headset",
+            DeviceKind::Gamepad => "gamepad",
+            DeviceKind::Speaker => "speaker",
+            DeviceKind::Pen => "pen",
+            DeviceKind::Other => "other",
+        }
+    }
+}
+
+/// 设备的一个可配置能力（DPI、回报率等）。
+/// 适配器声明元数据，真正的下发由各适配器后续实现；当前值先持久化在 settings 里。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceCapability {
+    pub id: String,
+    pub label: String,
+    /// slider | select
+    pub kind: String,
+    pub min: f64,
+    pub max: f64,
+    pub step: f64,
+    pub unit: String,
+    pub options: Vec<CapabilityOption>,
+    pub default: f64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CapabilityOption {
+    pub value: f64,
+    pub label: String,
+}
+
+impl DeviceCapability {
+    pub fn slider(id: &str, label: &str, min: f64, max: f64, step: f64, default: f64, unit: &str) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            kind: "slider".into(),
+            min,
+            max,
+            step,
+            unit: unit.into(),
+            options: Vec::new(),
+            default,
+        }
+    }
+
+    pub fn select(id: &str, label: &str, options: &[(f64, &str)], default: f64) -> Self {
+        Self {
+            id: id.into(),
+            label: label.into(),
+            kind: "select".into(),
+            min: 0.0,
+            max: 0.0,
+            step: 0.0,
+            unit: String::new(),
+            options: options
+                .iter()
+                .map(|(v, l)| CapabilityOption { value: *v, label: l.to_string() })
+                .collect(),
+            default,
+        }
+    }
+}
+
 /// 连接方式。适配器可据此选择通道（HID / GATT / 厂商私有）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -106,6 +178,9 @@ pub struct RawDevice {
     pub model: Option<String>,
     /// OS 侧寻址信息：HID 设备接口路径 / 蓝牙地址等。
     pub address: String,
+    /// 该接口的 HID Usage Page。脚本适配器靠它区分私有通道
+    /// （如 ATK 0xFF02/0xFF05、键盘 raw HID 0xFF60）。
+    pub usage_page: Option<u16>,
 }
 
 impl RawDevice {
@@ -120,6 +195,7 @@ impl RawDevice {
             vendor: None,
             model: None,
             address: address.into(),
+            usage_page: None,
         }
     }
 }

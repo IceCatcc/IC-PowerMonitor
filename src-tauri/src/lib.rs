@@ -1,8 +1,9 @@
+mod autostart;
 mod commands;
 mod debug;
 pub mod core;
 pub mod icon;
-mod model;
+pub mod model;
 mod panel;
 pub mod providers;
 pub mod settings;
@@ -30,6 +31,8 @@ pub fn run() {
             commands::get_settings,
             commands::save_settings,
             commands::get_providers,
+            commands::device_capabilities,
+            commands::set_device_capability,
             commands::show_main_window,
             commands::set_panel_width,
             commands::set_popup_height,
@@ -57,6 +60,9 @@ pub fn run() {
 
             let registry = Arc::new(core::registry::Registry::new(providers::all()));
             core::registry::install(registry);
+
+            // 配置文件里声明了自启但注册表被清理过时，启动时补一次
+            autostart::apply(cfg.autostart);
 
             let monitor = core::monitor::create(cfg.poll_interval_secs);
 

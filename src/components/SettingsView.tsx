@@ -299,6 +299,19 @@ export function SettingsView({ settings, devices, onChange }: Props) {
 
         <label className="switch-row">
           <span>
+            <b>开机自动启动</b>
+            <em>登录后随系统启动，最小化到托盘</em>
+          </span>
+          <input
+            type="checkbox"
+            className="switch"
+            checked={settings.autostart}
+            onChange={(e) => onChange({ autostart: e.target.checked })}
+          />
+        </label>
+
+        <label className="switch-row">
+          <span>
             <b>启动时隐藏主界面</b>
             <em>只保留任务栏面板与托盘图标</em>
           </span>

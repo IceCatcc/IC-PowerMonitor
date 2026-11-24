@@ -1,5 +1,7 @@
 //! 应用设置：持久化到 `%APPDATA%\<identifier>\settings.json`。
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -67,6 +69,12 @@ pub struct Settings {
     // ---- 行为 ----
     pub close_to_tray: bool,
     pub start_minimized: bool,
+    /// 开机自动启动（写 HKCU Run 键）
+    pub autostart: bool,
+
+    // ---- 设备能力 ----
+    /// 设备 id -> (能力 id -> 用户设定的值)。适配器真正下发前的持久层。
+    pub capability_values: HashMap<String, HashMap<String, f64>>,
 }
 
 impl Default for Settings {
@@ -89,6 +97,8 @@ impl Default for Settings {
             tooltip_all_devices: true,
             close_to_tray: true,
             start_minimized: false,
+            autostart: false,
+            capability_values: HashMap::new(),
         }
     }
 }

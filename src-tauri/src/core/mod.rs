@@ -9,7 +9,7 @@
 pub mod monitor;
 pub mod registry;
 
-use crate::model::{BatteryInfo, DeviceKind, RawDevice, Transport};
+use crate::model::{BatteryInfo, DeviceCapability, DeviceKind, RawDevice, Transport};
 
 /// 一个电量数据来源（通用协议或品牌私有协议）。
 pub trait BatteryProvider: Send + Sync {
@@ -34,6 +34,18 @@ pub trait BatteryProvider: Send + Sync {
 
     /// 声明是否"拥有"该设备（品牌适配器用于拦截同厂商设备，避免被通用协议误读）。
     fn claims(&self, _dev: &RawDevice) -> bool {
+        false
+    }
+
+    /// 声明该设备支持哪些可配置项（DPI、回报率等）。
+    /// UI 据此动态生成右键设置面板；返回空表示暂无可配置项。
+    fn capabilities(&self, _dev: &RawDevice) -> Vec<DeviceCapability> {
+        Vec::new()
+    }
+
+    /// 用户修改某个能力值时调用。适配器尚未实现下发时返回 false，
+    /// 值仍会持久化，等协议打通后由适配器接管。
+    fn apply_capability(&self, _dev: &RawDevice, _cap: &str, _value: f64) -> bool {
         false
     }
 }

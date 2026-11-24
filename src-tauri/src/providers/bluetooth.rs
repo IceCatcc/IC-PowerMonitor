@@ -75,7 +75,7 @@ impl BatteryProvider for BluetoothProvider {
     }
 }
 
-fn enumerate_connected() -> Vec<RawDevice> {
+pub(crate) fn enumerate_connected() -> Vec<RawDevice> {
     let mut out = Vec::new();
 
     let Ok(selector) =

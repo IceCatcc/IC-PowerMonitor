@@ -6,6 +6,7 @@ interface Props {
   device: Device;
   pinned: boolean;
   onTogglePin: (id: string) => void;
+  onConfigure?: (device: Device, x: number, y: number) => void;
 }
 
 const PROVIDER_LABEL: Record<string, string> = {
@@ -15,13 +16,20 @@ const PROVIDER_LABEL: Record<string, string> = {
 };
 
 
-export function DeviceCard({ device, pinned, onTogglePin }: Props) {
+export function DeviceCard({ device, pinned, onTogglePin, onConfigure }: Props) {
   const level = device.battery?.level ?? null;
   const charging = device.battery?.charging ?? false;
-  const tone = level === null ? "unknown" : level >= 60 ? "good" : level >= 30 ? "warn" : "low";
+  const tone = level === null ? "unknown" : level >= 30 ? "good" : level >= 10 ? "warn" : "low";
 
   return (
-    <article className={`card card-${tone}`} data-online={device.online}>
+    <article
+      className={`card card-${tone}`}
+      data-online={device.online}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        onConfigure?.(device, e.clientX, e.clientY);
+      }}
+    >
       <header className="card-head">
         <div className="card-icon">
           {deviceIcon(device.kind, 20)}

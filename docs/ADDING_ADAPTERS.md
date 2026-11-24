@@ -1,6 +1,27 @@
 # 新增设备适配器
 
-Core 只认 `BatteryProvider` 接口，品牌/型号差异全部收敛在 `src-tauri/src/providers/` 下的一个文件里。
+品牌 / 型号私有协议**一律走脚本**，不再编进程序：
+
+| 方式 | 适用 | 代价 | 文档 |
+|---|---|---|---|
+| **脚本适配器**（默认） | 一切走 HID 通道的私有协议 | 写一个 `.rhai` 文件，放进 `adapters/` | [ADAPTER_SCRIPTS.md](ADAPTER_SCRIPTS.md) |
+| **内置适配器**（例外） | 需要脚本拿不到的能力：BLE GATT、WMI、厂商 SDK、注册表 | 改 Rust 代码 + 重新编译 | 本文 |
+
+目前内置的只有跨厂商通用来源：`hid.generic`（HID 标准电量）与 `ble.gatt`（蓝牙 GATT）。
+ATK / VXE / VGN、Sony INZONE 等品牌适配器都已迁移为 `adapters/` 下的脚本。
+
+脚本开发不需要编译环境，也不需要安装主程序 —— 单文件 `adapter_probe.exe`（约 3 MB，免安装）即可完成设备枚举、协议试探、读数验证全流程。构建方式：
+
+```bash
+cd src-tauri
+cargo build --release --bin adapter_probe
+```
+
+---
+
+仅在确实需要新平台能力时，才按下面的方式写内置 provider。
+
+Core 只认 `BatteryProvider` 接口，实现放在 `src-tauri/src/providers/` 下。
 
 ## 1. 接口
 
@@ -23,9 +44,13 @@ pub trait BatteryProvider: Send + Sync {
 2. 否则第一个 `read_battery` 返回 `Some` 的 provider 胜出。
 3. 结果按设备名归并：同名设备保留"有电量且优先级更高"的一条。
 
-内置优先级参考：品牌适配器建议 `100..400`，HID 通用 `600`，BLE GATT `700`。
+内置优先级参考：品牌适配器建议 `100..400`，HID 通用 `600`，BLE GATT `700`，脚本适配器按元数据 `@priority`。
 
 ## 3. 最小实现（以罗技 HID++ 为例）
+
+> 提醒：HID++ 走的是纯 HID 通道，**正常情况下应该写成 `.rhai` 脚本**，见
+> [ADAPTER_SCRIPTS.md](ADAPTER_SCRIPTS.md)。下面只是内置 provider 的写法示例，
+> 用于确实需要 Rust 侧能力（调用厂商 DLL、读注册表、走 GATT）的场景。
 
 ```rust
 // src-tauri/src/providers/logitech.rs

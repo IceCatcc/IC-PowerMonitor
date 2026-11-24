@@ -44,6 +44,7 @@ export interface Settings {
   tooltipAllDevices: boolean;
   closeToTray: boolean;
   startMinimized: boolean;
+  autostart: boolean;
 }
 
 export interface ProviderInfo {
@@ -80,3 +81,26 @@ export const levelTone = (level: number | null | undefined, _charging = false): 
   if (level >= 10) return "warn";
   return "low";
 };
+
+export interface CapabilityOption {
+  value: number;
+  label: string;
+}
+
+/** 设备可配置项（由适配器声明，UI 动态生成） */
+export interface DeviceCapability {
+  id: string;
+  label: string;
+  kind: "slider" | "select";
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  options: CapabilityOption[];
+  default: number;
+}
+
+export interface DeviceCapsInfo {
+  caps: DeviceCapability[];
+  values: Record<string, number>;
+}
