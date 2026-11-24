@@ -19,3 +19,9 @@ Thumbs.db
 # 临时截图
 shot.png
 *.bmp
+
+# 临时截图
+s*.png
+u*.png
+shot.png
+win.png
