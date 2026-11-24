@@ -252,8 +252,10 @@ fn sum_bytes(arr, from) {
 // ---------- 设备能力（元数据先行，下发协议后续接入） ----------
 //
 // 宿主在设备卡片右键时调用 capabilities(dev)，按这里声明的字段动态生成设置面板：
-//   slider: #{ id, label, kind: "slider", min, max, step, default, unit }
-//   select: #{ id, label, kind: "select", default, options: [[value, "label"], ...] }
+//   slider: #{ id, label, kind: "slider", min, max, step, "default", unit }
+//   select: #{ id, label, kind: "select", "default", options: [[value, "label"], ...] }
+// 注意：`default` 是 Rhai 保留关键字，作 map key 必须写成字符串 "default"，
+// 否则整个脚本编译失败、被静默跳过（表现就是设备完全不加载这个适配器）。
 // 用户改值后宿主调用 apply(dev, cap_id, value)；这里暂未接私有下发命令，
 // 返回 false 表示只落盘、不下发，协议打通后在这里补 hid_write 序列。
 
@@ -267,14 +269,14 @@ fn capabilities(dev) {
                 min: 400,
                 max: 26000,
                 step: 50,
-                default: 1600,
+                "default": 1600,
                 unit: "DPI"
             },
             #{
                 id: "polling_rate",
                 label: "回报率",
                 kind: "select",
-                default: 1000,
+                "default": 1000,
                 options: [
                     [125, "125Hz"],
                     [250, "250Hz"],
@@ -294,7 +296,7 @@ fn capabilities(dev) {
                 id: "polling_rate",
                 label: "键盘回报率",
                 kind: "select",
-                default: 1000,
+                "default": 1000,
                 options: [
                     [125, "125Hz"],
                     [250, "250Hz"],
