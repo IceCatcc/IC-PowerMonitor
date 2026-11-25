@@ -184,3 +184,62 @@ pub fn toggle_taskbar_panel(app: AppHandle, state: State<AppState>) -> bool {
     crate::panel::sync(&app);
     enabled
 }
+
+// ---------------- AI 适配器生成 ----------------
+
+#[cfg(windows)]
+use crate::settings::AiSettings;
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn ai_get_settings(state: State<AppState>) -> AiSettings {
+    state.settings.read().ai.clone()
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn ai_save_settings(app: AppHandle, state: State<AppState>, ai: AiSettings) -> AiSettings {
+    state.settings.write().ai = ai.clone();
+    let snapshot = state.settings.read().clone();
+    snapshot.save(&app);
+    ai
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn ai_collect() -> serde_json::Value {
+    crate::ai::probe_json()
+}
+
+/// 生成适配器脚本（含试运行与自动迭代）。LLM 调用可能耗时 1-2 分钟。
+#[cfg(windows)]
+#[tauri::command]
+pub async fn ai_generate(
+    state: State<'_, AppState>,
+    args: crate::ai::GenerateArgs,
+) -> Result<crate::ai::GenerateResult, String> {
+    let config = state.settings.read().ai.clone();
+    let result = tauri::async_runtime::spawn_blocking(move || crate::ai::generate(&config, &args))
+        .await
+        .map_err(|e| format!("任务异常: {e}"))?;
+    Ok(result)
+}
+
+/// 校验脚本并写入 adapters/ 目录，触发热重载。
+/// 外部 agent Skill 全文，供开发者页展示与下载。
+#[cfg(windows)]
+#[tauri::command]
+pub fn ai_skill_doc() -> &'static str {
+    crate::ai::skill_doc()
+}
+
+#[cfg(windows)]
+#[tauri::command]
+pub fn ai_apply(script: String) -> Result<serde_json::Value, String> {
+    let (id, replaced, providers) = crate::ai::apply(&script)?;
+    Ok(serde_json::json!({
+        "id": id,
+        "replaced": replaced,
+        "providers": providers,
+    }))
+}

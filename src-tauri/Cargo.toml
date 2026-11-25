@@ -21,6 +21,8 @@ parking_lot = "0.12"
 tauri-plugin-single-instance = "2"
 # 适配器脚本引擎：用户/社区可直接写单文件 .rhai 放入 adapters/ 目录
 rhai = { version = "1", features = ["sync"] }
+# AI 适配器生成：同步 HTTP 客户端（OpenAI 兼容接口），轻量、无 tokio 依赖
+ureq = { version = "2", features = ["json"] }
 
 [target.'cfg(windows)'.dependencies]
 windows = { version = "0.58", features = [

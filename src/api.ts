@@ -1,6 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Device, DeviceCapsInfo, ProviderInfo, Settings } from "./types";
+import type {
+  AiApplyResult,
+  AiGenerateResult,
+  AiProbeData,
+  Device,
+  DeviceCapsInfo,
+  ProviderInfo,
+  Settings,
+} from "./types";
 
 export const api = {
   listDevices: () => invoke<Device[]>("list_devices"),
@@ -34,6 +42,17 @@ export const api = {
     maxFrames: number;
   }) => invoke<DebugExchange[]>("hid_exchange", args),
   setMenuHeight: (height: number) => invoke<void>("set_menu_height", { height }),
+
+  // AI 适配器生成
+  aiCollect: () => invoke<AiProbeData>("ai_collect"),
+  aiGenerate: (args: {
+    target: string;
+    note: string;
+    feedback?: string;
+    previousScript?: string;
+  }) => invoke<AiGenerateResult>("ai_generate", { args }),
+  aiApply: (script: string) => invoke<AiApplyResult>("ai_apply", { script }),
+  aiSkillDoc: () => invoke<string>("ai_skill_doc"),
 };
 
 /** 订阅设备变更。返回取消订阅函数。 */

@@ -27,6 +27,7 @@ struct Args {
     scan: bool,
     devices: bool,
     ble: bool,
+    ai_probe: bool,
     watch: Option<u64>,
     dev: Option<String>,
     send: Option<String>,
@@ -43,6 +44,7 @@ fn parse_args() -> Args {
         scan: false,
         devices: false,
         ble: false,
+        ai_probe: false,
         watch: None,
         dev: None,
         send: None,
@@ -64,6 +66,7 @@ fn parse_args() -> Args {
             "--scan" => a.scan = true,
             "--devices" => a.devices = true,
             "--ble" => a.ble = true,
+            "--ai-probe" => a.ai_probe = true,
             "--watch" => {
                 i += 1;
                 a.watch = Some(argv.get(i).and_then(|s| s.parse().ok()).unwrap_or(3));
@@ -116,6 +119,7 @@ fn print_help() {
 看设备:
   --devices              列出所有 HID 接口（VID/PID/UsagePage/报文长度）
   --ble                  列出已连接 BLE 设备及其 GATT 服务/特征值
+  --ai-probe             输出主程序同款探测 JSON（设备已合并，供外部 agent 用）
   --json                 配合其它模式，输出机器可读 JSON
 
 跑脚本:
@@ -159,6 +163,15 @@ fn main() {
 
     if a.ble {
         run_ble(&a);
+        return;
+    }
+
+    if a.ai_probe {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&power_monitor_lib::ai::probe_json())
+                .unwrap_or_default()
+        );
         return;
     }
 

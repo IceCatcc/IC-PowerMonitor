@@ -3,12 +3,12 @@ import { api, isTauri, onDevicesUpdated } from "./api";
 import { applyTheme } from "./themes";
 import { DeviceCard } from "./components/DeviceCard";
 import { DeviceConfigMenu } from "./components/DeviceConfigMenu";
+import { DevView } from "./components/DevView";
 import { SettingsView } from "./components/SettingsView";
 import { BatteryGlyph, GearIcon, GridIcon, InfoIcon, RefreshIcon, TerminalIcon, deviceIcon } from "./components/Icons";
-import DebugView from "./DebugView";
 import type { Device, ProviderInfo, Settings } from "./types";
 
-type View = "devices" | "settings" | "debug" | "about";
+type View = "devices" | "settings" | "dev" | "about";
 
 const DEFAULT_SETTINGS: Settings = {
   pollIntervalSecs: 10,
@@ -29,6 +29,7 @@ const DEFAULT_SETTINGS: Settings = {
   closeToTray: true,
   autostart: false,
   startMinimized: false,
+  ai: { endpoint: "", apiKey: "", model: "" },
 };
 
 export default function App() {
@@ -153,10 +154,10 @@ export default function App() {
           </button>
           <button
             type="button"
-            className={view === "debug" ? "nav-item active" : "nav-item"}
-            onClick={() => setView("debug")}
+            className={view === "dev" ? "nav-item active" : "nav-item"}
+            onClick={() => setView("dev")}
           >
-            <TerminalIcon size={17} /> 调试
+            <TerminalIcon size={17} /> 开发者
           </button>
           <button
             type="button"
@@ -180,8 +181,8 @@ export default function App() {
                 ? "外设电量"
                 : view === "settings"
                   ? "设置"
-                  : view === "debug"
-                    ? "协议调试"
+                  : view === "dev"
+                    ? "开发者"
                     : "关于"}
             </h1>
             <p className="sub">
@@ -189,7 +190,9 @@ export default function App() {
                 ? `已发现 ${stats.total} 台设备 · ${stats.online} 台可读电量`
                 : view === "settings"
                   ? "所有更改即时生效并保存"
-                  : "通用接口 + 适配器架构"}
+                  : view === "dev"
+                    ? "AI 适配器生成 · HID 协议调试"
+                    : "通用接口 + 适配器架构"}
             </p>
           </div>
           {view === "devices" && (
@@ -242,7 +245,7 @@ export default function App() {
             />
           )}
 
-          {view === "debug" && <DebugView />}
+          {view === "dev" && <DevView settings={settings} onChange={update} />}
 
           {view === "about" && (
             <div className="settings">

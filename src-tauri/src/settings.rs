@@ -37,6 +37,16 @@ impl Default for PanelAlign {
     }
 }
 
+/// AI 适配器生成配置（OpenAI 兼容接口）
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AiSettings {
+    /// base URL，如 https://api.deepseek.com；空 = 官方 OpenAI
+    pub endpoint: String,
+    pub api_key: String,
+    pub model: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -75,6 +85,9 @@ pub struct Settings {
     // ---- 设备能力 ----
     /// 设备 id -> (能力 id -> 用户设定的值)。适配器真正下发前的持久层。
     pub capability_values: HashMap<String, HashMap<String, f64>>,
+
+    // ---- AI 适配器生成 ----
+    pub ai: AiSettings,
 }
 
 impl Default for Settings {
@@ -99,6 +112,7 @@ impl Default for Settings {
             start_minimized: false,
             autostart: false,
             capability_values: HashMap::new(),
+            ai: AiSettings::default(),
         }
     }
 }

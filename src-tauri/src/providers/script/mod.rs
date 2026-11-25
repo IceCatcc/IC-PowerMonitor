@@ -179,6 +179,27 @@ impl BatteryProvider for ScriptProvider {
 }
 
 impl ScriptProvider {
+    /// 从脚本源码构造适配器（不落盘）。
+    ///
+    /// 供 AI 生成流程试运行使用：编译失败返回带行号的错误，
+    /// 成功则可直接调 `enumerate` / `read_battery` 验证读数。
+    pub fn build(src: &str, label: &str) -> Result<ScriptProvider, String> {
+        let meta = parse_meta(src, Path::new(label))?;
+        let ast = ENGINE
+            .compile(src)
+            .map_err(|e| format!("语法错误: {e}"))?;
+        Ok(ScriptProvider {
+            id_static: Box::leak(meta.id.clone().into_boxed_str()),
+            name_static: Box::leak(meta.name.clone().into_boxed_str()),
+            meta,
+            ast: Arc::new(ast),
+        })
+    }
+
+    pub fn meta(&self) -> &AdapterMeta {
+        &self.meta
+    }
+
     /// HID 源：同一物理外设的多个接口合并成一台，按 `@prefer_len` 选通道。
     fn enumerate_hid(&self) -> Vec<RawDevice> {
         // key = vid:pid
@@ -486,8 +507,62 @@ fn load_one(path: &Path) -> Result<ScriptProvider, String> {
     })
 }
 
-fn adapter_dirs() -> Vec<PathBuf> {
-    let mut dirs: Vec<PathBuf> = Vec::new();
+/// 启动 adapters 目录监听线程：外部 agent / 用户改了脚本文件，
+/// 10 秒内自动重载数据源，无需重启程序。
+pub fn spawn_watcher() {
+    std::thread::Builder::new()
+        .name("adapter-watcher".into())
+        .spawn(move || {
+            let mut last = dir_signature();
+            loop {
+                std::thread::sleep(std::time::Duration::from_secs(10));
+                let cur = dir_signature();
+                if cur != last {
+                    last = cur;
+                    crate::providers::reload_registry();
+                    eprintln!("[adapters] 目录变更，已重载数据源");
+                }
+            }
+        })
+        .ok();
+}
+
+/// 适配器目录的指纹：路径 + 各脚本文件的 mtime/大小。
+/// 任一脚本被新增/修改/删除都会变化。
+fn dir_signature() -> u64 {
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for dir in adapter_dirs() {
+        hash(&mut h, dir.to_string_lossy().as_bytes());
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let Ok(m) = e.metadata() else {
+                continue;
+            };
+            if !m.is_file() {
+                continue;
+            }
+            hash(&mut h, e.path().to_string_lossy().as_bytes());
+            hash(&mut h, m.len().to_string().as_bytes());
+            if let Ok(mtime) = m.modified() {
+                if let Ok(d) = mtime.duration_since(std::time::UNIX_EPOCH) {
+                    hash(&mut h, d.as_secs().to_string().as_bytes());
+                }
+            }
+        }
+    }
+    h
+}
+
+fn hash(state: &mut u64, data: &[u8]) {
+    for b in data {
+        *state ^= *b as u64;
+        *state = state.wrapping_mul(0x100_0000_01b3);
+    }
+}
+
+fn adapter_dirs() -> Vec<PathBuf> {    let mut dirs: Vec<PathBuf> = Vec::new();
 
     // 1) 环境变量覆盖：开发调试 + 便携部署
     if let Ok(v) = std::env::var("POWER_MONITOR_ADAPTERS") {

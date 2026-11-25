@@ -1,4 +1,6 @@
 mod autostart;
+#[cfg(windows)]
+pub mod ai;
 mod commands;
 mod debug;
 pub mod core;
@@ -47,6 +49,12 @@ pub fn run() {
             debug::hid_endpoints,
             debug::hid_exchange,
             commands::toggle_taskbar_panel,
+            commands::ai_get_settings,
+            commands::ai_save_settings,
+            commands::ai_collect,
+            commands::ai_generate,
+            commands::ai_apply,
+            commands::ai_skill_doc,
         ])
         .on_menu_event(|app, event| {
             let id = event.id().as_ref();
@@ -60,6 +68,10 @@ pub fn run() {
 
             let registry = Arc::new(core::registry::Registry::new(providers::all()));
             core::registry::install(registry);
+
+            // 外部 agent / 用户改 adapters/ 里的脚本后自动热重载
+            #[cfg(windows)]
+            providers::script::spawn_watcher();
 
             // 配置文件里声明了自启但注册表被清理过时，启动时补一次
             autostart::apply(cfg.autostart);

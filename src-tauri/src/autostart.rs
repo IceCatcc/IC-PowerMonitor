@@ -31,7 +31,7 @@ pub fn apply(enable: bool) {
             };
             // 路径带空格必须加引号
             let data = format!("\"{}\"", exe.display());
-            let mut buf: Vec<u16> = data.encode_utf16().chain(std::iter::once(0)).collect();
+            let buf: Vec<u16> = data.encode_utf16().chain(std::iter::once(0)).collect();
             let err = RegSetKeyValueW(
                 HKEY_CURRENT_USER,
                 PCWSTR(subkey.as_ptr()),

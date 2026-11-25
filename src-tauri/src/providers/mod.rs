@@ -25,6 +25,14 @@ use std::sync::Arc;
 
 use crate::core::BatteryProvider;
 
+/// 重新构建并安装数据源（脚本变更 / AI 落盘后调用）。
+pub fn reload_registry() {
+    let providers = all();
+    crate::core::registry::install(std::sync::Arc::new(crate::core::registry::Registry::new(
+        providers,
+    )));
+}
+
 /// 全部数据源。
 ///
 /// priority 约定（`Registry` 升序仲裁）：
