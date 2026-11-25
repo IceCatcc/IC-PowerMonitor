@@ -88,8 +88,13 @@ pub fn run() {
                 let h = handle.clone();
                 state.monitor.set_hook(Arc::new(move |_devices| {
                     tray::sync(&h);
-                    panel::sync(&h);
                     let _ = h.emit("devices://refreshed", ());
+                }));
+                // 每轮都重新定位面板：任务栏图标增减会改变任务栏布局，
+                // 面板若只在数据变化时重定位就会与图标重叠。
+                let h2 = handle.clone();
+                state.monitor.set_tick_hook(Arc::new(move |_devices| {
+                    panel::sync(&h2);
                 }));
                 state.monitor.start(handle.clone());
             }

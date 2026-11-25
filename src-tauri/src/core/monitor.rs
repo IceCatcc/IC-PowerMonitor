@@ -22,7 +22,10 @@ pub struct Monitor {
     interval: Arc<AtomicU64>,
     kick: Sender<()>,
     kick_rx: Arc<parking_lot::Mutex<Option<std::sync::mpsc::Receiver<()>>>>,
+    /// 设备数据变化时才调用（托盘文案、前端刷新推送）
     hook: Arc<RwLock<Option<ChangeHook>>>,
+    /// 每轮扫描后都调用，与数据是否变化无关（用于跟随任务栏布局变化重定位面板）
+    tick_hook: Arc<RwLock<Option<ChangeHook>>>,
 }
 
 impl Monitor {
@@ -47,6 +50,10 @@ impl Monitor {
         *self.hook.write() = Some(hook);
     }
 
+    pub fn set_tick_hook(&self, hook: ChangeHook) {
+        *self.tick_hook.write() = Some(hook);
+    }
+
     pub fn start(&self, app: AppHandle) {
         let snapshot = self.snapshot.clone();
         let interval = self.interval.clone();
@@ -56,6 +63,7 @@ impl Monitor {
             .take()
             .expect("monitor already started");
         let hook = self.hook.clone();
+        let tick_hook = self.tick_hook.clone();
 
         std::thread::Builder::new()
             .name("battery-monitor".into())
@@ -67,6 +75,12 @@ impl Monitor {
                         let devices = reg.scan();
                         let fingerprint = fingerprint_of(&devices);
                         *snapshot.write() = devices.clone();
+
+                        // 每轮都跑：任务栏图标增减会改变任务栏布局，面板需要跟着重定位，
+                        // 这与电量数据是否变化无关。放在变化判断之外。
+                        if let Some(h) = tick_hook.read().as_ref() {
+                            h(&devices);
+                        }
 
                         if fingerprint != last_fingerprint {
                             last_fingerprint = fingerprint;
@@ -123,5 +137,6 @@ pub fn create(interval_secs: u64) -> Monitor {
         kick: tx,
         kick_rx: Arc::new(parking_lot::Mutex::new(Some(rx))),
         hook: Arc::new(RwLock::new(None)),
+        tick_hook: Arc::new(RwLock::new(None)),
     }
 }
