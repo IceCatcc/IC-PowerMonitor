@@ -1,0 +1,62 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-2022
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Rust
+        uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build adapter probe
+        run: cargo build --release --manifest-path src-tauri/Cargo.toml --bin adapter_probe
+
+      - name: Build and publish Tauri release
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: IC-PowerMonitor __VERSION__
+          releaseBody: |
+            ## 下载
+
+            - Windows 安装包（NSIS `setup.exe` / MSI）：见下方 Assets
+            - 适配器探测工具：`adapter_probe.exe`
+
+            适配器脚本放到 `%APPDATA%\com.zn.powermonitor\adapters\` 后 10 秒内自动生效。
+          releaseDraft: false
+          prerelease: false
+          uploadWorkflowArtifacts: true
+
+      - name: Upload adapter probe to release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          files: src-tauri/target/release/adapter_probe.exe
+          append_body: true
