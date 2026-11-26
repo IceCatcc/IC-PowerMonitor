@@ -1,13 +1,13 @@
 {
-  "name": "power-monitor",
+  "name": "ic-power-monitor",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:app": "tauri dev",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "tauri": "tauri"
+    "build:app": "tauri build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.1.1",

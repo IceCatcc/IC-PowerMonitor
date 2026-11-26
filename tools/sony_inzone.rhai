@@ -1,5 +1,5 @@
-// @id = "sony.inzone.script"
-// @name = "Sony INZONE 接收器（脚本版）"
+// @id = "sony.inzone.rhai"
+// @name = "Sony INZONE 接收器（rhai版）"
 // @priority = 190
 // @match_vid = 0x054C
 // @match_usage_page = 0xFF04

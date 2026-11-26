@@ -310,6 +310,27 @@ export default function App() {
                   )}
                 </div>
               </section>
+
+              <section className="panel">
+                <div className="panel-head">
+                  <h2>开发者信息</h2>
+                  <p>开源地址与维护者。</p>
+                </div>
+                <dl className="about-info">
+                  <dt>开发者</dt>
+                  <dd>IceCatcc</dd>
+                  <dt>Git 仓库</dt>
+                  <dd>
+                    <a
+                      href="https://github.com/IceCatcc/IC-PowerMonitor"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      https://github.com/IceCatcc/IC-PowerMonitor
+                    </a>
+                  </dd>
+                </dl>
+              </section>
             </div>
           )}
         </div>

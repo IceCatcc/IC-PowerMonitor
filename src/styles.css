@@ -1058,6 +1058,33 @@ nav {
   border: 1px solid var(--border-soft);
 }
 
+.about-info {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 9px 16px;
+  margin: 14px 0 0;
+  font-size: 12px;
+}
+
+.about-info dt {
+  color: var(--text-3);
+}
+
+.about-info dd {
+  margin: 0;
+  color: var(--text-2);
+}
+
+.about-info a {
+  color: var(--accent);
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.about-info a:hover {
+  text-decoration: underline;
+}
+
 /* ---------- 任务栏面板 / 悬浮列表 ---------- */
 
 .tone-good {

@@ -1,5 +1,5 @@
-// @id = "atk.vxe.script"
-// @name = "ATK / VXE 私有协议（脚本版）"
+// @id = "atk.vxe.rhai"
+// @name = "ATK / VXE 私有协议（rhai版）"
 // @priority = 250
 // @match_vid = 0x373B, 0x3554
 // @prefer_len = 17
