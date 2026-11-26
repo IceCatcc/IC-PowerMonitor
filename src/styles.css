@@ -1846,7 +1846,7 @@ body.tb-transparent::before {
   padding: 20px;
   border-radius: 14px;
   border: 1px solid var(--border);
-  background: var(--bg-soft);
+  background: var(--card);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.35);
 }
 
